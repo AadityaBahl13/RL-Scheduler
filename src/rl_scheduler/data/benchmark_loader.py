@@ -2,139 +2,179 @@
 
 from __future__ import annotations
 
+import copy
 import re
+import warnings
+import zlib
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Sequence
+from typing import Any, Dict, List, Tuple
 
 import numpy as np
 
 from rl_scheduler.simulator.job_shop import Job, JobShopInstance, Operation
 
+_INT_LINE = re.compile(r"^-?\d+(\s+-?\d+)*$")
 
-def _read_int_tokens(text: str) -> List[int]:
-    return [int(value) for value in re.findall(r"-?\d+", text)]
+
+def _ints(line: str) -> List[int]:
+    return [int(value) for value in line.split()]
+
+
+def _is_int_line(line: str) -> bool:
+    return bool(_INT_LINE.match(line))
+
+
+def _build_instance(
+    name: str, num_machines: int, rows: List[List[Tuple[int, int]]]
+) -> JobShopInstance:
+    jobs = [
+        Job(
+            job_id=job_id,
+            operations=[
+                Operation(machine_id=machine, processing_time=time, order=order)
+                for order, (machine, time) in enumerate(ops)
+            ],
+        )
+        for job_id, ops in enumerate(rows)
+    ]
+    return JobShopInstance(name=name, jobs=jobs, num_machines=num_machines)
+
+
+def _parse_taillard(lines: List[str], name: str) -> JobShopInstance:
+    """Taillard layout: a numeric header line, then ``Times`` and ``Machines`` matrices.
+
+    Machine ids in Taillard files are 1-indexed.
+    """
+    lowered = [line.lower() for line in lines]
+    times_at = lowered.index("times")
+    machines_at = lowered.index("machines")
+    header = next((line for line in lines[:times_at] if _is_int_line(line)), None)
+    if header is None or len(_ints(header)) < 2:
+        raise ValueError(f"{name!r}: missing Taillard 'num_jobs num_machines' header.")
+    num_jobs, num_machines = _ints(header)[:2]
+
+    def matrix(start: int) -> List[List[int]]:
+        rows = []
+        for line in lines[start + 1 :]:
+            if not _is_int_line(line) or len(rows) == num_jobs:
+                break
+            rows.append(_ints(line))
+        if len(rows) != num_jobs or any(len(row) != num_machines for row in rows):
+            raise ValueError(f"{name!r}: malformed Taillard matrix.")
+        return rows
+
+    times = matrix(times_at)
+    machines = matrix(machines_at)
+    rows = [
+        [(machine - 1, time) for machine, time in zip(machine_row, time_row)]
+        for machine_row, time_row in zip(machines, times)
+    ]
+    return _build_instance(name, num_machines, rows)
 
 
 def parse_job_shop_text(text: str, name: str = "benchmark") -> JobShopInstance:
-    """Parse a compact job-shop instance from a benchmark text file.
+    """Parse a job-shop instance from benchmark text.
 
-    Supports two common benchmark layouts:
+    Supported layouts (lines starting with ``#`` are ignored):
 
-    1. A header line with ``num_jobs num_machines`` followed by job rows.
-       Each row contains either ``machine_id processing_time`` pairs or processing
-       times only, in which case machine ids are inferred as 0..m-1.
-    2. A plain matrix of processing times with one row per job and one entry per
-       machine, which is common in OR-Library-like files.
+    1. Taillard: a numeric header ``num_jobs num_machines ...`` followed by
+       ``Times`` and ``Machines`` sections (machine ids 1-indexed).
+    2. OR-Library / standard: the first all-numeric line is ``num_jobs num_machines``
+       (any description lines before it are skipped), followed by numeric rows up
+       to the next non-numeric line. The number of values picks the format:
+
+       - ``2 * n * m``: ``machine_id processing_time`` pairs, one job per row
+         (machine ids 0-indexed);
+       - ``n * m``: processing-time matrix, machine ids inferred as 0..m-1;
+       - ``3 * n * m``: ``job_id machine_id processing_time`` triplets.
+
+    For multi-instance OR-Library files only the first instance is read.
     """
-    cleaned_lines = [
+    lines = [
         line.strip()
         for line in text.splitlines()
         if line.strip() and not line.strip().startswith("#")
     ]
-    if not cleaned_lines:
+    if not lines:
         raise ValueError("Benchmark text is empty.")
 
-    first_tokens = _read_int_tokens(cleaned_lines[0])
-    if len(first_tokens) < 2:
-        raise ValueError(
-            f"Expected a benchmark header with num_jobs and num_machines: {cleaned_lines[0]!r}"
-        )
+    lowered = {line.lower() for line in lines}
+    if "times" in lowered and "machines" in lowered:
+        return _parse_taillard(lines, name)
 
-    num_jobs, num_machines = first_tokens[:2]
-    remaining_tokens: List[int] = []
-    for line in cleaned_lines[1:]:
-        remaining_tokens.extend(_read_int_tokens(line))
-
+    header_index = next(
+        (i for i, line in enumerate(lines) if _is_int_line(line) and len(_ints(line)) >= 2),
+        None,
+    )
+    if header_index is None:
+        raise ValueError(f"{name!r}: no 'num_jobs num_machines' header line found.")
+    num_jobs, num_machines = _ints(lines[header_index])[:2]
     if num_jobs <= 0 or num_machines <= 0:
         raise ValueError(
             f"Invalid job-shop dimensions: {num_jobs} jobs, {num_machines} machines."
         )
 
-    jobs: List[Job] = []
-    token_index = 0
-    if len(remaining_tokens) == num_jobs * num_machines * 3:
-        jobs_by_id = {job_id: [] for job_id in range(num_jobs)}
-        for _ in range(num_jobs * num_machines):
-            if token_index + 2 >= len(remaining_tokens):
-                raise ValueError("Incomplete job/machine/time triplet encountered.")
-            job_id = int(remaining_tokens[token_index])
-            machine_id = int(remaining_tokens[token_index + 1])
-            processing_time = int(remaining_tokens[token_index + 2])
-            token_index += 3
-            jobs_by_id.setdefault(job_id, []).append(
-                Operation(
-                    machine_id=machine_id,
-                    processing_time=processing_time,
-                    order=len(jobs_by_id[job_id]),
-                )
-            )
+    tokens: List[int] = []
+    for line in lines[header_index + 1 :]:
+        if not _is_int_line(line):
+            break
+        tokens.extend(_ints(line))
 
+    cells = num_jobs * num_machines
+    if len(tokens) == 2 * cells:
+        width = 2 * num_machines
+        rows = []
         for job_id in range(num_jobs):
-            jobs.append(Job(job_id=job_id, operations=jobs_by_id.get(job_id, [])))
-        return JobShopInstance(name=name, jobs=jobs, num_machines=num_machines)
+            row = tokens[job_id * width : (job_id + 1) * width]
+            rows.append(list(zip(row[0::2], row[1::2])))
+    elif len(tokens) == cells:
+        rows = [
+            list(enumerate(tokens[job_id * num_machines : (job_id + 1) * num_machines]))
+            for job_id in range(num_jobs)
+        ]
+    elif len(tokens) == 3 * cells:
+        rows = [[] for _ in range(num_jobs)]
+        for i in range(0, len(tokens), 3):
+            job_id, machine, time = tokens[i : i + 3]
+            if not 0 <= job_id < num_jobs:
+                raise ValueError(f"{name!r}: triplet references unknown job {job_id}.")
+            rows[job_id].append((machine, time))
+    else:
+        raise ValueError(
+            f"{name!r}: expected {cells}, {2 * cells} or {3 * cells} numbers after the "
+            f"header for a {num_jobs}x{num_machines} instance, found {len(tokens)}."
+        )
 
-    if len(remaining_tokens) >= num_jobs * num_machines * 2:
-        for job_id in range(num_jobs):
-            operations: List[Operation] = []
-            for op_index in range(num_machines):
-                if token_index + 1 >= len(remaining_tokens):
-                    raise ValueError(
-                        f"Incomplete operation description at job {job_id}."
-                    )
-                machine_id = int(remaining_tokens[token_index])
-                processing_time = int(remaining_tokens[token_index + 1])
-                token_index += 2
-                operations.append(
-                    Operation(
-                        machine_id=machine_id,
-                        processing_time=processing_time,
-                        order=op_index,
-                    )
-                )
-            jobs.append(Job(job_id=job_id, operations=operations))
-        return JobShopInstance(name=name, jobs=jobs, num_machines=num_machines)
-
-    if len(remaining_tokens) >= num_jobs * num_machines:
-        for job_id in range(num_jobs):
-            operations: List[Operation] = []
-            for op_index in range(num_machines):
-                if token_index >= len(remaining_tokens):
-                    raise ValueError(f"Incomplete matrix row at job {job_id}.")
-                processing_time = int(remaining_tokens[token_index])
-                token_index += 1
-                operations.append(
-                    Operation(
-                        machine_id=op_index,
-                        processing_time=processing_time,
-                        order=op_index,
-                    )
-                )
-            jobs.append(Job(job_id=job_id, operations=operations))
-        return JobShopInstance(name=name, jobs=jobs, num_machines=num_machines)
-
-    raise ValueError(
-        "Benchmark text does not match the expected job-shop format. "
-        "Expected either machine/processing pairs or a processing-time matrix."
-    )
+    return _build_instance(name, num_machines, rows)
 
 
 def inject_synthetic_job_values(
     instance: JobShopInstance,
     seed: int = 0,
     revenue_multiplier: float = 4.0,
-    deadline_buffer: int = 3,
+    deadline_tightness: float = 0.5,
+    lateness_penalty_range: Tuple[float, float] = (1.5, 6.0),
 ) -> JobShopInstance:
-    """Attach synthetic revenue, deadline, and lateness-penalty values to a benchmark instance."""
+    """Return a copy of ``instance`` with synthetic revenue, deadlines and penalties.
+
+    - revenue = workload * U(2, revenue_multiplier) + 20
+    - deadline = release + workload + U(0, deadline_tightness) * (LB - workload) + 1,
+      where LB is the instance's makespan lower bound. Deadlines therefore scale
+      with machine contention; smaller ``deadline_tightness`` means tighter deadlines.
+    - lateness_penalty ~ U(*lateness_penalty_range)
+
+    The input instance is not modified.
+    """
     rng = np.random.default_rng(seed)
+    instance = copy.deepcopy(instance)
+    lower_bound = instance.makespan_lower_bound()
 
     for job in instance.jobs:
         workload = job.total_processing_time
         job.revenue = float(workload * rng.uniform(2.0, revenue_multiplier) + 20.0)
-        job.deadline = int(
-            workload + rng.integers(1, max(2, workload + deadline_buffer + 1))
-        )
-        job.lateness_penalty = float(rng.uniform(1.5, 6.0))
-        job.release_time = 0
+        slack = rng.uniform(0.0, deadline_tightness) * (lower_bound - workload)
+        job.deadline = int(job.release_time + workload + round(slack) + 1)
+        job.lateness_penalty = float(rng.uniform(*lateness_penalty_range))
 
     return instance
 
@@ -177,18 +217,15 @@ def create_demo_instance() -> JobShopInstance:
 
 
 def _candidate_benchmark_files(data_dir: str | Path | None = None) -> List[Path]:
-    search_roots: List[Path] = []
     if data_dir is not None:
-        search_roots.append(Path(data_dir).expanduser())
-
-    project_root = Path(__file__).resolve().parents[3]
-    search_roots.extend(
-        [
+        search_roots = [Path(data_dir).expanduser()]
+    else:
+        project_root = Path(__file__).resolve().parents[3]
+        search_roots = [
             project_root / "data" / "benchmarks",
             project_root / "benchmarks",
             project_root / "datasets",
         ]
-    )
 
     files: List[Path] = []
     seen: set[Path] = set()
@@ -196,7 +233,7 @@ def _candidate_benchmark_files(data_dir: str | Path | None = None) -> List[Path]
         if not root.exists():
             continue
         for pattern in ("*.txt", "*.dat", "*.csv"):
-            for path in root.glob(pattern):
+            for path in sorted(root.glob(pattern)):
                 normalized = path.resolve()
                 if normalized not in seen:
                     files.append(path)
@@ -204,27 +241,32 @@ def _candidate_benchmark_files(data_dir: str | Path | None = None) -> List[Path]
     return files
 
 
+def stable_seed(name: str) -> int:
+    """Deterministic per-name seed (``hash`` is randomized per Python process)."""
+    return zlib.crc32(name.encode("utf-8")) % 100_000
+
+
 def load_benchmark_instances(
     data_dir: str | Path | None = None,
 ) -> List[Dict[str, Any]]:
-    """Load benchmark instances from local files when present; otherwise use the demo instance."""
+    """Load benchmark instances from local files; fall back to the demo instance.
+
+    When ``data_dir`` is given only that directory is searched. Files that fail to
+    parse are skipped with a warning rather than silently.
+    """
     benchmarks: List[Dict[str, Any]] = []
     for path in _candidate_benchmark_files(data_dir):
         try:
             text = path.read_text(encoding="utf-8")
             instance = parse_job_shop_text(text, name=path.stem)
-            instance = inject_synthetic_job_values(
-                instance, seed=abs(hash(path.stem)) % 100000
-            )
-            benchmarks.append(
-                {"name": instance.name, "source": str(path), "instance": instance}
-            )
-        except ValueError:
+        except (ValueError, UnicodeDecodeError) as error:
+            warnings.warn(f"Skipping benchmark {path}: {error}", stacklevel=2)
             continue
+        instance = inject_synthetic_job_values(instance, seed=stable_seed(path.stem))
+        benchmarks.append({"name": instance.name, "source": str(path), "instance": instance})
 
     if not benchmarks:
-        demo = create_demo_instance()
-        demo = inject_synthetic_job_values(demo, seed=42)
+        demo = inject_synthetic_job_values(create_demo_instance(), seed=42)
         return [{"name": demo.name, "source": "demo", "instance": demo}]
 
     return benchmarks

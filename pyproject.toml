@@ -15,6 +15,9 @@ dependencies = [
   "ortools>=9.10.0",
 ]
 
+[project.optional-dependencies]
+dev = ["pytest>=8.0.0"]
+
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 

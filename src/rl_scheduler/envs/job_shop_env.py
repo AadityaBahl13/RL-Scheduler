@@ -25,13 +25,16 @@ class JobShopEnv(gym.Env):
         self,
         instance: Optional[JobShopInstance] = None,
         step_penalty: float = 0.01,
+        insertion: bool = True,
         render_mode: Optional[str] = None,
     ):
         if render_mode is not None and render_mode not in self.metadata["render_modes"]:
             raise ValueError(f"Unsupported render_mode {render_mode!r}.")
         self.render_mode = render_mode
         self.instance = instance or create_demo_instance()
-        self.simulator = JobShopSimulator(self.instance, step_penalty=step_penalty)
+        self.simulator = JobShopSimulator(
+            self.instance, step_penalty=step_penalty, insertion=insertion
+        )
 
         num_jobs = self.instance.num_jobs
         num_machines = self.instance.num_machines
@@ -85,10 +88,10 @@ class JobShopEnv(gym.Env):
             f"reward={self.simulator.total_reward:.2f}"
         ]
         for machine_id in range(self.instance.num_machines):
-            ops = [
-                f"J{entry['job_id']}[{entry['start_time']}-{entry['finish_time']})"
-                for entry in self.simulator.history
-                if entry["machine_id"] == machine_id
-            ]
+            entries = sorted(
+                (e for e in self.simulator.history if e["machine_id"] == machine_id),
+                key=lambda e: e["start_time"],
+            )
+            ops = [f"J{e['job_id']}[{e['start_time']}-{e['finish_time']})" for e in entries]
             lines.append(f"M{machine_id}: " + " ".join(ops))
         return "\n".join(lines)

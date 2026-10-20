@@ -86,10 +86,14 @@ class JobShopSimulator:
     """Dispatching simulator for the job-shop problem.
 
     Each action picks a job that still has operations left; the simulator then
-    schedules that job's next operation at the earliest time both the job (its
-    previous operation has finished and it has been released) and the operation's
-    machine are free. Operations on different machines therefore run in parallel,
-    and the resulting schedule is semi-active.
+    schedules that job's next operation once the job is ready (released and its
+    previous operation finished) and its machine is free. Operations on different
+    machines run in parallel.
+
+    With ``insertion=True`` (the default) the operation is left-shifted into the
+    earliest idle gap on its machine that fits, which yields active schedules.
+    With ``insertion=False`` it is always appended after the machine's last
+    operation (semi-active schedules).
 
     Reward: when a job's final operation is scheduled, the agent receives the job's
     revenue minus ``tardiness * lateness_penalty``. Every other step costs
@@ -97,9 +101,15 @@ class JobShopSimulator:
     ``total_reward``.
     """
 
-    def __init__(self, instance: JobShopInstance, step_penalty: float = 0.01):
+    def __init__(
+        self,
+        instance: JobShopInstance,
+        step_penalty: float = 0.01,
+        insertion: bool = True,
+    ):
         self.instance = instance
         self.step_penalty = step_penalty
+        self.insertion = insertion
         self.reset()
 
     def reset(self) -> Dict[str, np.ndarray]:
@@ -109,6 +119,10 @@ class JobShopSimulator:
         }
         self.machine_end_times: Dict[int, int] = {
             machine_id: 0 for machine_id in range(self.instance.num_machines)
+        }
+        # Busy intervals per machine, sorted by start time.
+        self.machine_intervals: Dict[int, List[Tuple[int, int]]] = {
+            machine_id: [] for machine_id in range(self.instance.num_machines)
         }
         self.job_completion_times: Dict[int, int] = {}
         self.completed_jobs: set[int] = set()
@@ -162,7 +176,15 @@ class JobShopSimulator:
         operation = self.next_operation(job_id)
         if operation is None:
             return None
-        return max(self.job_ready_times[job_id], self.machine_end_times[operation.machine_id])
+        ready = self.job_ready_times[job_id]
+        if not self.insertion:
+            return max(ready, self.machine_end_times[operation.machine_id])
+        candidate = ready
+        for busy_start, busy_end in self.machine_intervals[operation.machine_id]:
+            if candidate + operation.processing_time <= busy_start:
+                break
+            candidate = max(candidate, busy_end)
+        return candidate
 
     def observation(self) -> Dict[str, np.ndarray]:
         jobs = self.instance.jobs
@@ -206,11 +228,12 @@ class JobShopSimulator:
         job = self.instance.jobs[action]
         operation = job.operations[self.job_progress[action]]
 
-        start_time = max(
-            self.job_ready_times[action], self.machine_end_times[operation.machine_id]
-        )
+        start_time = self.earliest_start(action)
         finish_time = start_time + operation.processing_time
-        self.machine_end_times[operation.machine_id] = finish_time
+        intervals = self.machine_intervals[operation.machine_id]
+        intervals.append((start_time, finish_time))
+        intervals.sort()
+        self.machine_end_times[operation.machine_id] = intervals[-1][1]
         self.job_ready_times[action] = finish_time
         self.job_progress[action] += 1
 

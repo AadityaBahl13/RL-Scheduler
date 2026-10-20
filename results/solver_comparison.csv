@@ -1,0 +1,13 @@
+benchmark,method,makespan,optimal,gap_percent
+or_library_demo,CP-SAT,11,True,0.0
+or_library_demo,RANDOM,11,False,0.0
+or_library_demo,SPT,11,False,0.0
+or_library_demo,EDD,20,False,81.82
+or_library_demo,MWKR,11,False,0.0
+or_library_demo,FIFO,14,False,27.27
+taillard_demo,CP-SAT,11,True,0.0
+taillard_demo,RANDOM,11,False,0.0
+taillard_demo,SPT,11,False,0.0
+taillard_demo,EDD,20,False,81.82
+taillard_demo,MWKR,11,False,0.0
+taillard_demo,FIFO,14,False,27.27

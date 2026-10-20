@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Dict, List, Tuple
 
 import numpy as np
@@ -35,132 +35,206 @@ class JobShopInstance:
     jobs: List[Job]
     num_machines: int
 
+    def __post_init__(self) -> None:
+        if self.num_machines <= 0:
+            raise ValueError(f"num_machines must be positive, got {self.num_machines}.")
+        if not self.jobs:
+            raise ValueError("A job-shop instance needs at least one job.")
+        # Job ids double as action indices and observation-array positions,
+        # so they must be exactly 0..n-1 in list order.
+        for index, job in enumerate(self.jobs):
+            if job.job_id != index:
+                raise ValueError(
+                    f"Job ids must be 0..n-1 in order; position {index} has id {job.job_id}."
+                )
+            if not job.operations:
+                raise ValueError(f"Job {job.job_id} has no operations.")
+            for operation in job.operations:
+                if not 0 <= operation.machine_id < self.num_machines:
+                    raise ValueError(
+                        f"Job {job.job_id} uses machine {operation.machine_id}, "
+                        f"but the instance only has {self.num_machines} machines."
+                    )
+                if operation.processing_time < 0:
+                    raise ValueError(
+                        f"Job {job.job_id} has a negative processing time."
+                    )
+
     @property
     def job_ids(self) -> List[int]:
         return [job.job_id for job in self.jobs]
 
+    @property
+    def num_jobs(self) -> int:
+        return len(self.jobs)
+
+    @property
+    def max_operations(self) -> int:
+        return max(len(job.operations) for job in self.jobs)
+
+    def makespan_lower_bound(self) -> int:
+        """Max of the busiest machine's total load and the longest job's workload."""
+        machine_loads = [0] * self.num_machines
+        for job in self.jobs:
+            for operation in job.operations:
+                machine_loads[operation.machine_id] += operation.processing_time
+        longest_job = max(job.total_processing_time for job in self.jobs)
+        return max(max(machine_loads), longest_job)
+
 
 class JobShopSimulator:
-    """A lightweight simulator that exposes valid actions and state transitions.
+    """Dispatching simulator for the job-shop problem.
 
-    For the initial milestone, the environment is intentionally compact: each
-    dispatch action chooses one ready job whose next operation is scheduled on its
-    destination machine. The simulator advances time based on the selected job's
-    processing time and computes a revenue-based reward from the job's deadline.
+    Each action picks a job that still has operations left; the simulator then
+    schedules that job's next operation at the earliest time both the job (its
+    previous operation has finished and it has been released) and the operation's
+    machine are free. Operations on different machines therefore run in parallel,
+    and the resulting schedule is semi-active.
+
+    Reward: when a job's final operation is scheduled, the agent receives the job's
+    revenue minus ``tardiness * lateness_penalty``. Every other step costs
+    ``step_penalty * processing_time`` so that the per-step rewards sum exactly to
+    ``total_reward``.
     """
 
-    def __init__(self, instance: JobShopInstance):
+    def __init__(self, instance: JobShopInstance, step_penalty: float = 0.01):
         self.instance = instance
-        self.current_time = 0
-        self.job_progress: Dict[int, int] = {job.job_id: 0 for job in instance.jobs}
-        self.machine_end_times: Dict[int, int] = {
-            machine_id: 0 for machine_id in range(instance.num_machines)
-        }
-        self.completed_jobs: set[int] = set()
-        self.total_reward = 0.0
-        self.history: List[Dict[str, int | float | str]] = []
+        self.step_penalty = step_penalty
+        self.reset()
 
-    def reset(self) -> Dict[str, np.ndarray | float | bool]:
-        self.current_time = 0
-        self.job_progress = {job.job_id: 0 for job in self.instance.jobs}
-        self.machine_end_times = {
+    def reset(self) -> Dict[str, np.ndarray]:
+        self.job_progress: Dict[int, int] = {job.job_id: 0 for job in self.instance.jobs}
+        self.job_ready_times: Dict[int, int] = {
+            job.job_id: job.release_time for job in self.instance.jobs
+        }
+        self.machine_end_times: Dict[int, int] = {
             machine_id: 0 for machine_id in range(self.instance.num_machines)
         }
-        self.completed_jobs = set()
+        self.job_completion_times: Dict[int, int] = {}
+        self.completed_jobs: set[int] = set()
         self.total_reward = 0.0
-        self.history = []
+        self.history: List[Dict[str, int | float]] = []
         return self.observation()
 
+    @property
+    def current_time(self) -> int:
+        """The makespan of the partial schedule built so far."""
+        return max(self.machine_end_times.values(), default=0)
+
+    @property
+    def done(self) -> bool:
+        return len(self.completed_jobs) == self.instance.num_jobs
+
+    @property
+    def makespan(self) -> int:
+        return self.current_time
+
+    @property
+    def total_tardiness(self) -> int:
+        return sum(
+            max(0, finish - self.instance.jobs[job_id].deadline)
+            for job_id, finish in self.job_completion_times.items()
+        )
+
     def available_actions(self) -> List[int]:
-        actions: List[int] = []
-        for job in self.instance.jobs:
-            job_id = job.job_id
-            if job_id in self.completed_jobs:
-                continue
-            next_step_index = self.job_progress.get(job_id, 0)
-            if next_step_index < len(job.operations):
-                actions.append(job_id)
-        return actions
+        return [
+            job.job_id
+            for job in self.instance.jobs
+            if self.job_progress[job.job_id] < len(job.operations)
+        ]
 
-    def observation(self) -> Dict[str, np.ndarray | float | bool]:
-        ready_mask = np.zeros(len(self.instance.jobs), dtype=np.int8)
-        for job_id in self.available_actions():
-            ready_mask[job_id] = 1
+    def action_mask(self) -> np.ndarray:
+        mask = np.zeros(self.instance.num_jobs, dtype=np.int8)
+        mask[self.available_actions()] = 1
+        return mask
 
-        machine_loads = np.asarray(
-            [
-                self.machine_end_times.get(machine_id, 0)
-                for machine_id in range(self.instance.num_machines)
-            ],
-            dtype=np.float32,
+    def next_operation(self, job_id: int) -> Operation | None:
+        job = self.instance.jobs[job_id]
+        index = self.job_progress[job_id]
+        return job.operations[index] if index < len(job.operations) else None
+
+    def remaining_work(self, job_id: int) -> int:
+        job = self.instance.jobs[job_id]
+        return sum(op.processing_time for op in job.operations[self.job_progress[job_id] :])
+
+    def earliest_start(self, job_id: int) -> int | None:
+        """When the job's next operation would start if dispatched now."""
+        operation = self.next_operation(job_id)
+        if operation is None:
+            return None
+        return max(self.job_ready_times[job_id], self.machine_end_times[operation.machine_id])
+
+    def observation(self) -> Dict[str, np.ndarray]:
+        jobs = self.instance.jobs
+        num_ops = np.asarray([len(job.operations) for job in jobs], dtype=np.float32)
+        progress = np.asarray([self.job_progress[job.job_id] for job in jobs], dtype=np.float32)
+        remaining = np.asarray(
+            [self.remaining_work(job.job_id) for job in jobs], dtype=np.float32
         )
-        job_progress = np.asarray(
-            [self.job_progress.get(job.job_id, 0) for job in self.instance.jobs],
-            dtype=np.float32,
-        )
-        remaining_work = np.asarray(
+        ready = np.asarray([self.job_ready_times[job.job_id] for job in jobs], dtype=np.float32)
+        deadlines = np.asarray([job.deadline for job in jobs], dtype=np.float32)
+        next_machine = np.asarray(
             [
-                sum(
-                    op.processing_time
-                    for op in job.operations[self.job_progress.get(job.job_id, 0) :]
-                )
-                for job in self.instance.jobs
+                op.machine_id if (op := self.next_operation(job.job_id)) is not None else -1
+                for job in jobs
             ],
-            dtype=np.float32,
+            dtype=np.int64,
         )
 
         return {
-            "current_time": float(self.current_time),
-            "machine_loads": machine_loads,
-            "job_progress": job_progress,
-            "remaining_work": remaining_work,
-            "valid_action_mask": ready_mask,
-            "done": len(self.completed_jobs) == len(self.instance.jobs),
+            "current_time": np.asarray([self.current_time], dtype=np.float32),
+            "machine_loads": np.asarray(
+                [self.machine_end_times[m] for m in range(self.instance.num_machines)],
+                dtype=np.float32,
+            ),
+            "job_progress": progress / num_ops,
+            "remaining_work": remaining,
+            "job_ready_times": ready,
+            "deadline_slack": deadlines - (ready + remaining),
+            "next_machine": next_machine,
+            "valid_action_mask": self.action_mask(),
         }
 
     def step(
         self, action: int
-    ) -> Tuple[
-        Dict[str, np.ndarray | float | bool], float, bool, Dict[str, float | int | str]
-    ]:
-        valid_actions = self.available_actions()
-        if action not in valid_actions:
+    ) -> Tuple[Dict[str, np.ndarray], float, bool, Dict[str, float | int]]:
+        if action not in self.available_actions():
             raise ValueError(
-                f"Action {action} is not valid. Valid actions are: {valid_actions}"
+                f"Action {action} is not valid. Valid actions are: {self.available_actions()}"
             )
 
-        job = next(job for job in self.instance.jobs if job.job_id == action)
-        next_operation_index = self.job_progress.get(action, 0)
-        operation = job.operations[next_operation_index]
+        job = self.instance.jobs[action]
+        operation = job.operations[self.job_progress[action]]
 
         start_time = max(
-            self.current_time, self.machine_end_times.get(operation.machine_id, 0)
+            self.job_ready_times[action], self.machine_end_times[operation.machine_id]
         )
         finish_time = start_time + operation.processing_time
         self.machine_end_times[operation.machine_id] = finish_time
-        self.current_time = finish_time
+        self.job_ready_times[action] = finish_time
         self.job_progress[action] += 1
 
-        if self.job_progress[action] >= len(job.operations):
+        tardiness = 0
+        if self.job_progress[action] == len(job.operations):
             self.completed_jobs.add(action)
-
-        completed_reward = 0.0
-        if action in self.completed_jobs:
-            lateness = max(0, finish_time - job.deadline)
-            completed_reward = job.revenue - (lateness * job.lateness_penalty)
-            self.total_reward += completed_reward
+            self.job_completion_times[action] = finish_time
+            tardiness = max(0, finish_time - job.deadline)
+            reward = job.revenue - tardiness * job.lateness_penalty
         else:
-            self.total_reward += -0.01 * operation.processing_time
+            reward = -self.step_penalty * operation.processing_time
+        self.total_reward += reward
 
         info = {
             "job_id": action,
+            "operation_index": self.job_progress[action] - 1,
             "machine_id": operation.machine_id,
             "start_time": start_time,
             "finish_time": finish_time,
-            "reward": completed_reward,
+            "tardiness": tardiness,
+            "reward": reward,
             "total_reward": self.total_reward,
+            "makespan": self.makespan,
         }
         self.history.append(info)
 
-        done = len(self.completed_jobs) == len(self.instance.jobs)
-        return self.observation(), completed_reward, done, info
+        return self.observation(), reward, self.done, info

@@ -13,57 +13,82 @@ from rl_scheduler.simulator.job_shop import JobShopInstance, JobShopSimulator
 
 
 class JobShopEnv(gym.Env):
-    """A simple environment interface for dispatching jobs on machines."""
+    """Dispatching environment: each action picks the job whose next operation to schedule.
 
-    metadata = {"render_modes": []}
+    Invalid actions (jobs that are already finished) raise ``ValueError``; use the
+    ``valid_action_mask`` observation entry or :meth:`action_masks` to avoid them.
+    """
 
-    def __init__(self, instance: Optional[JobShopInstance] = None):
+    metadata = {"render_modes": ["ansi"]}
+
+    def __init__(
+        self,
+        instance: Optional[JobShopInstance] = None,
+        step_penalty: float = 0.01,
+        render_mode: Optional[str] = None,
+    ):
+        if render_mode is not None and render_mode not in self.metadata["render_modes"]:
+            raise ValueError(f"Unsupported render_mode {render_mode!r}.")
+        self.render_mode = render_mode
         self.instance = instance or create_demo_instance()
-        self.simulator = JobShopSimulator(self.instance)
+        self.simulator = JobShopSimulator(self.instance, step_penalty=step_penalty)
 
-        self.action_space = spaces.Discrete(len(self.instance.jobs))
+        num_jobs = self.instance.num_jobs
+        num_machines = self.instance.num_machines
+
+        def times(shape, low=0.0):
+            return spaces.Box(low=low, high=np.inf, shape=shape, dtype=np.float32)
+
+        self.action_space = spaces.Discrete(num_jobs)
         self.observation_space = spaces.Dict(
             {
-                "current_time": spaces.Box(
-                    low=0.0, high=np.inf, shape=(), dtype=np.float32
+                "current_time": times((1,)),
+                "machine_loads": times((num_machines,)),
+                "job_progress": spaces.Box(0.0, 1.0, shape=(num_jobs,), dtype=np.float32),
+                "remaining_work": times((num_jobs,)),
+                "job_ready_times": times((num_jobs,)),
+                "deadline_slack": times((num_jobs,), low=-np.inf),
+                "next_machine": spaces.Box(
+                    low=-1, high=num_machines - 1, shape=(num_jobs,), dtype=np.int64
                 ),
-                "machine_loads": spaces.Box(
-                    low=0.0,
-                    high=np.inf,
-                    shape=(self.instance.num_machines,),
-                    dtype=np.float32,
-                ),
-                "job_progress": spaces.Box(
-                    low=0.0,
-                    high=np.inf,
-                    shape=(len(self.instance.jobs),),
-                    dtype=np.float32,
-                ),
-                "remaining_work": spaces.Box(
-                    low=0.0,
-                    high=np.inf,
-                    shape=(len(self.instance.jobs),),
-                    dtype=np.float32,
-                ),
-                "valid_action_mask": spaces.MultiBinary(len(self.instance.jobs)),
+                "valid_action_mask": spaces.MultiBinary(num_jobs),
             }
         )
+
+    def _info(self) -> Dict:
+        return {
+            "instance_name": self.instance.name,
+            "action_mask": self.simulator.action_mask(),
+            "makespan": self.simulator.makespan,
+            "total_tardiness": self.simulator.total_tardiness,
+        }
 
     def reset(self, *, seed: Optional[int] = None, options: Optional[Dict] = None):
         super().reset(seed=seed)
         observation = self.simulator.reset()
-        return observation, {"instance_name": self.instance.name}
+        return observation, self._info()
 
     def step(self, action):
-        action = int(action)
-        valid_actions = self.simulator.available_actions()
-        if action not in valid_actions:
-            raise ValueError(
-                f"Action {action} is not valid. Valid actions are: {valid_actions}"
-            )
+        observation, reward, terminated, step_info = self.simulator.step(int(action))
+        info = {**self._info(), **step_info}
+        return observation, float(reward), terminated, False, info
 
-        observation, reward, done, info = self.simulator.step(action)
-        return observation, float(reward), bool(done), False, info
+    def action_masks(self) -> np.ndarray:
+        """Boolean mask of valid actions (the hook used by sb3-contrib's MaskablePPO)."""
+        return self.simulator.action_mask().astype(bool)
 
     def render(self):
-        return self.simulator.observation()
+        if self.render_mode != "ansi":
+            return None
+        lines = [
+            f"{self.instance.name}  t={self.simulator.current_time}  "
+            f"reward={self.simulator.total_reward:.2f}"
+        ]
+        for machine_id in range(self.instance.num_machines):
+            ops = [
+                f"J{entry['job_id']}[{entry['start_time']}-{entry['finish_time']})"
+                for entry in self.simulator.history
+                if entry["machine_id"] == machine_id
+            ]
+            lines.append(f"M{machine_id}: " + " ".join(ops))
+        return "\n".join(lines)

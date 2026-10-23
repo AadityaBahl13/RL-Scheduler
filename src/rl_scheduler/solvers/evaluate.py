@@ -1,6 +1,8 @@
 
 """Compare CP-SAT optimal makespan with dispatch-rule baselines."""
 
+from pathlib import Path
+
 import pandas as pd
 
 from rl_scheduler.baselines.dispatch_rules import DISPATCH_RULES, run_episode
@@ -51,7 +53,9 @@ def main():
 
     print(df.to_string(index=False))
 
-    df.to_csv("results/solver_comparison.csv", index=False)
+    output_path = Path("results/solver_comparison.csv")
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    df.to_csv(output_path, index=False)
     print("\nSaved results to results/solver_comparison.csv")
 
 

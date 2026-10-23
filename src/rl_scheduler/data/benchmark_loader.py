@@ -265,8 +265,18 @@ def load_benchmark_instances(
         instance = inject_synthetic_job_values(instance, seed=stable_seed(path.stem))
         benchmarks.append({"name": instance.name, "source": str(path), "instance": instance})
 
+    
     if not benchmarks:
         demo = inject_synthetic_job_values(create_demo_instance(), seed=42)
         return [{"name": demo.name, "source": "demo", "instance": demo}]
 
+    # Keep the original demo benchmarks first for existing tests.
+    preferred_order = {"or_library_demo": 0, "taillard_demo": 1}
+    benchmarks.sort(
+        key=lambda benchmark: (
+            preferred_order.get(benchmark["name"], 2),
+            benchmark["name"],
+        )
+    )
     return benchmarks
+

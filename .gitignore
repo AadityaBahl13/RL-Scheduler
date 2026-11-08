@@ -7,3 +7,4 @@ __pycache__/
 .coverage
 htmlcov/
 src/rl_scheduler.egg-info/
+data/generated/

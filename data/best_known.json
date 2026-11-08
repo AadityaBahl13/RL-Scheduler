@@ -1,0 +1,851 @@
+{
+  "abz5": {
+    "jobs": 10,
+    "machines": 10,
+    "optimum": 1234
+  },
+  "abz6": {
+    "jobs": 10,
+    "machines": 10,
+    "optimum": 943
+  },
+  "abz7": {
+    "jobs": 20,
+    "machines": 15,
+    "optimum": 656
+  },
+  "abz8": {
+    "jobs": 20,
+    "lower_bound": 645,
+    "machines": 15,
+    "upper_bound": 665
+  },
+  "abz9": {
+    "jobs": 20,
+    "lower_bound": 661,
+    "machines": 15,
+    "upper_bound": 679
+  },
+  "ft06": {
+    "jobs": 6,
+    "machines": 6,
+    "optimum": 55
+  },
+  "ft10": {
+    "jobs": 10,
+    "machines": 10,
+    "optimum": 930
+  },
+  "ft20": {
+    "jobs": 20,
+    "machines": 5,
+    "optimum": 1165
+  },
+  "la01": {
+    "jobs": 10,
+    "machines": 5,
+    "optimum": 666
+  },
+  "la02": {
+    "jobs": 10,
+    "machines": 5,
+    "optimum": 655
+  },
+  "la03": {
+    "jobs": 10,
+    "machines": 5,
+    "optimum": 597
+  },
+  "la04": {
+    "jobs": 10,
+    "machines": 5,
+    "optimum": 590
+  },
+  "la05": {
+    "jobs": 10,
+    "machines": 5,
+    "optimum": 593
+  },
+  "la06": {
+    "jobs": 15,
+    "machines": 5,
+    "optimum": 926
+  },
+  "la07": {
+    "jobs": 15,
+    "machines": 5,
+    "optimum": 890
+  },
+  "la08": {
+    "jobs": 15,
+    "machines": 5,
+    "optimum": 863
+  },
+  "la09": {
+    "jobs": 15,
+    "machines": 5,
+    "optimum": 951
+  },
+  "la10": {
+    "jobs": 15,
+    "machines": 5,
+    "optimum": 958
+  },
+  "la11": {
+    "jobs": 20,
+    "machines": 5,
+    "optimum": 1222
+  },
+  "la12": {
+    "jobs": 20,
+    "machines": 5,
+    "optimum": 1039
+  },
+  "la13": {
+    "jobs": 20,
+    "machines": 5,
+    "optimum": 1150
+  },
+  "la14": {
+    "jobs": 20,
+    "machines": 5,
+    "optimum": 1292
+  },
+  "la15": {
+    "jobs": 20,
+    "machines": 5,
+    "optimum": 1207
+  },
+  "la16": {
+    "jobs": 10,
+    "machines": 10,
+    "optimum": 945
+  },
+  "la17": {
+    "jobs": 10,
+    "machines": 10,
+    "optimum": 784
+  },
+  "la18": {
+    "jobs": 10,
+    "machines": 10,
+    "optimum": 848
+  },
+  "la19": {
+    "jobs": 10,
+    "machines": 10,
+    "optimum": 842
+  },
+  "la20": {
+    "jobs": 10,
+    "machines": 10,
+    "optimum": 902
+  },
+  "la21": {
+    "jobs": 15,
+    "machines": 10,
+    "optimum": 1046
+  },
+  "la22": {
+    "jobs": 15,
+    "machines": 10,
+    "optimum": 927
+  },
+  "la23": {
+    "jobs": 15,
+    "machines": 10,
+    "optimum": 1032
+  },
+  "la24": {
+    "jobs": 15,
+    "machines": 10,
+    "optimum": 935
+  },
+  "la25": {
+    "jobs": 15,
+    "machines": 10,
+    "optimum": 977
+  },
+  "la26": {
+    "jobs": 20,
+    "machines": 10,
+    "optimum": 1218
+  },
+  "la27": {
+    "jobs": 20,
+    "machines": 10,
+    "optimum": 1235
+  },
+  "la28": {
+    "jobs": 20,
+    "machines": 10,
+    "optimum": 1216
+  },
+  "la29": {
+    "jobs": 20,
+    "machines": 10,
+    "optimum": 1152
+  },
+  "la30": {
+    "jobs": 20,
+    "machines": 10,
+    "optimum": 1355
+  },
+  "la31": {
+    "jobs": 30,
+    "machines": 10,
+    "optimum": 1784
+  },
+  "la32": {
+    "jobs": 30,
+    "machines": 10,
+    "optimum": 1850
+  },
+  "la33": {
+    "jobs": 30,
+    "machines": 10,
+    "optimum": 1719
+  },
+  "la34": {
+    "jobs": 30,
+    "machines": 10,
+    "optimum": 1721
+  },
+  "la35": {
+    "jobs": 30,
+    "machines": 10,
+    "optimum": 1888
+  },
+  "la36": {
+    "jobs": 15,
+    "machines": 15,
+    "optimum": 1268
+  },
+  "la37": {
+    "jobs": 15,
+    "machines": 15,
+    "optimum": 1397
+  },
+  "la38": {
+    "jobs": 15,
+    "machines": 15,
+    "optimum": 1196
+  },
+  "la39": {
+    "jobs": 15,
+    "machines": 15,
+    "optimum": 1233
+  },
+  "la40": {
+    "jobs": 15,
+    "machines": 15,
+    "optimum": 1222
+  },
+  "orb01": {
+    "jobs": 10,
+    "machines": 10,
+    "optimum": 1059
+  },
+  "orb02": {
+    "jobs": 10,
+    "machines": 10,
+    "optimum": 888
+  },
+  "orb03": {
+    "jobs": 10,
+    "machines": 10,
+    "optimum": 1005
+  },
+  "orb04": {
+    "jobs": 10,
+    "machines": 10,
+    "optimum": 1005
+  },
+  "orb05": {
+    "jobs": 10,
+    "machines": 10,
+    "optimum": 887
+  },
+  "orb06": {
+    "jobs": 10,
+    "machines": 10,
+    "optimum": 1010
+  },
+  "orb07": {
+    "jobs": 10,
+    "machines": 10,
+    "optimum": 397
+  },
+  "orb08": {
+    "jobs": 10,
+    "machines": 10,
+    "optimum": 899
+  },
+  "orb09": {
+    "jobs": 10,
+    "machines": 10,
+    "optimum": 934
+  },
+  "orb10": {
+    "jobs": 10,
+    "machines": 10,
+    "optimum": 944
+  },
+  "swv01": {
+    "jobs": 20,
+    "machines": 10,
+    "optimum": 1407
+  },
+  "swv02": {
+    "jobs": 20,
+    "machines": 10,
+    "optimum": 1475
+  },
+  "swv03": {
+    "jobs": 20,
+    "lower_bound": 1369,
+    "machines": 10,
+    "upper_bound": 1398
+  },
+  "swv04": {
+    "jobs": 20,
+    "lower_bound": 1450,
+    "machines": 10,
+    "upper_bound": 1474
+  },
+  "swv05": {
+    "jobs": 20,
+    "machines": 10,
+    "optimum": 1424
+  },
+  "swv06": {
+    "jobs": 20,
+    "lower_bound": 1591,
+    "machines": 15,
+    "upper_bound": 1678
+  },
+  "swv07": {
+    "jobs": 20,
+    "lower_bound": 1446,
+    "machines": 15,
+    "upper_bound": 1600
+  },
+  "swv08": {
+    "jobs": 20,
+    "lower_bound": 1640,
+    "machines": 15,
+    "upper_bound": 1763
+  },
+  "swv09": {
+    "jobs": 20,
+    "lower_bound": 1604,
+    "machines": 15,
+    "upper_bound": 1661
+  },
+  "swv10": {
+    "jobs": 20,
+    "lower_bound": 1631,
+    "machines": 15,
+    "upper_bound": 1767
+  },
+  "swv11": {
+    "jobs": 50,
+    "lower_bound": 2983,
+    "machines": 10,
+    "upper_bound": 2991
+  },
+  "swv12": {
+    "jobs": 50,
+    "lower_bound": 2972,
+    "machines": 10,
+    "upper_bound": 3003
+  },
+  "swv13": {
+    "jobs": 50,
+    "machines": 10,
+    "optimum": 3104
+  },
+  "swv14": {
+    "jobs": 50,
+    "machines": 10,
+    "optimum": 2968
+  },
+  "swv15": {
+    "jobs": 50,
+    "lower_bound": 2885,
+    "machines": 10,
+    "upper_bound": 2904
+  },
+  "swv16": {
+    "jobs": 50,
+    "machines": 10,
+    "optimum": 2924
+  },
+  "swv17": {
+    "jobs": 50,
+    "machines": 10,
+    "optimum": 2794
+  },
+  "swv18": {
+    "jobs": 50,
+    "machines": 10,
+    "optimum": 2852
+  },
+  "swv19": {
+    "jobs": 50,
+    "machines": 10,
+    "optimum": 2843
+  },
+  "swv20": {
+    "jobs": 50,
+    "machines": 10,
+    "optimum": 2823
+  },
+  "ta01": {
+    "jobs": 15,
+    "machines": 15,
+    "optimum": 1231
+  },
+  "ta02": {
+    "jobs": 15,
+    "machines": 15,
+    "optimum": 1244
+  },
+  "ta03": {
+    "jobs": 15,
+    "machines": 15,
+    "optimum": 1218
+  },
+  "ta04": {
+    "jobs": 15,
+    "machines": 15,
+    "optimum": 1175
+  },
+  "ta05": {
+    "jobs": 15,
+    "machines": 15,
+    "optimum": 1224
+  },
+  "ta06": {
+    "jobs": 15,
+    "machines": 15,
+    "optimum": 1238
+  },
+  "ta07": {
+    "jobs": 15,
+    "machines": 15,
+    "optimum": 1227
+  },
+  "ta08": {
+    "jobs": 15,
+    "machines": 15,
+    "optimum": 1217
+  },
+  "ta09": {
+    "jobs": 15,
+    "machines": 15,
+    "optimum": 1274
+  },
+  "ta10": {
+    "jobs": 15,
+    "machines": 15,
+    "optimum": 1241
+  },
+  "ta11": {
+    "jobs": 20,
+    "lower_bound": 1323,
+    "machines": 15,
+    "upper_bound": 1361
+  },
+  "ta12": {
+    "jobs": 20,
+    "lower_bound": 1351,
+    "machines": 15,
+    "upper_bound": 1367
+  },
+  "ta13": {
+    "jobs": 20,
+    "lower_bound": 1282,
+    "machines": 15,
+    "upper_bound": 1342
+  },
+  "ta14": {
+    "jobs": 20,
+    "machines": 15,
+    "optimum": 1345
+  },
+  "ta15": {
+    "jobs": 20,
+    "lower_bound": 1304,
+    "machines": 15,
+    "upper_bound": 1340
+  },
+  "ta16": {
+    "jobs": 20,
+    "lower_bound": 1302,
+    "machines": 15,
+    "upper_bound": 1360
+  },
+  "ta17": {
+    "jobs": 20,
+    "machines": 15,
+    "optimum": 1462
+  },
+  "ta18": {
+    "jobs": 20,
+    "lower_bound": 1369,
+    "machines": 15,
+    "upper_bound": 1396
+  },
+  "ta19": {
+    "jobs": 20,
+    "lower_bound": 1297,
+    "machines": 15,
+    "upper_bound": 1335
+  },
+  "ta20": {
+    "jobs": 20,
+    "lower_bound": 1318,
+    "machines": 15,
+    "upper_bound": 1351
+  },
+  "ta21": {
+    "jobs": 20,
+    "lower_bound": 1539,
+    "machines": 20,
+    "upper_bound": 1644
+  },
+  "ta22": {
+    "jobs": 20,
+    "lower_bound": 1511,
+    "machines": 20,
+    "upper_bound": 1600
+  },
+  "ta23": {
+    "jobs": 20,
+    "lower_bound": 1472,
+    "machines": 20,
+    "upper_bound": 1557
+  },
+  "ta24": {
+    "jobs": 20,
+    "lower_bound": 1602,
+    "machines": 20,
+    "upper_bound": 1647
+  },
+  "ta25": {
+    "jobs": 20,
+    "lower_bound": 1504,
+    "machines": 20,
+    "upper_bound": 1595
+  },
+  "ta26": {
+    "jobs": 20,
+    "lower_bound": 1539,
+    "machines": 20,
+    "upper_bound": 1645
+  },
+  "ta27": {
+    "jobs": 20,
+    "lower_bound": 1616,
+    "machines": 20,
+    "upper_bound": 1680
+  },
+  "ta28": {
+    "jobs": 20,
+    "lower_bound": 1591,
+    "machines": 20,
+    "upper_bound": 1614
+  },
+  "ta29": {
+    "jobs": 20,
+    "lower_bound": 1514,
+    "machines": 20,
+    "upper_bound": 1635
+  },
+  "ta30": {
+    "jobs": 20,
+    "lower_bound": 1473,
+    "machines": 20,
+    "upper_bound": 1584
+  },
+  "ta31": {
+    "jobs": 30,
+    "machines": 15,
+    "optimum": 1764
+  },
+  "ta32": {
+    "jobs": 30,
+    "lower_bound": 1774,
+    "machines": 15,
+    "upper_bound": 1796
+  },
+  "ta33": {
+    "jobs": 30,
+    "lower_bound": 1778,
+    "machines": 15,
+    "upper_bound": 1793
+  },
+  "ta34": {
+    "jobs": 30,
+    "lower_bound": 1828,
+    "machines": 15,
+    "upper_bound": 1829
+  },
+  "ta35": {
+    "jobs": 30,
+    "machines": 15,
+    "optimum": 2007
+  },
+  "ta36": {
+    "jobs": 30,
+    "machines": 15,
+    "optimum": 1819
+  },
+  "ta37": {
+    "jobs": 30,
+    "lower_bound": 1771,
+    "machines": 15,
+    "upper_bound": 1778
+  },
+  "ta38": {
+    "jobs": 30,
+    "machines": 15,
+    "optimum": 1673
+  },
+  "ta39": {
+    "jobs": 30,
+    "machines": 15,
+    "optimum": 1795
+  },
+  "ta40": {
+    "jobs": 30,
+    "lower_bound": 1631,
+    "machines": 15,
+    "upper_bound": 1674
+  },
+  "ta41": {
+    "jobs": 30,
+    "lower_bound": 1859,
+    "machines": 20,
+    "upper_bound": 2018
+  },
+  "ta42": {
+    "jobs": 30,
+    "lower_bound": 1867,
+    "machines": 20,
+    "upper_bound": 1956
+  },
+  "ta43": {
+    "jobs": 30,
+    "lower_bound": 1809,
+    "machines": 20,
+    "upper_bound": 1859
+  },
+  "ta44": {
+    "jobs": 30,
+    "lower_bound": 1927,
+    "machines": 20,
+    "upper_bound": 1984
+  },
+  "ta45": {
+    "jobs": 30,
+    "lower_bound": 1997,
+    "machines": 20,
+    "upper_bound": 2000
+  },
+  "ta46": {
+    "jobs": 30,
+    "lower_bound": 1940,
+    "machines": 20,
+    "upper_bound": 2021
+  },
+  "ta47": {
+    "jobs": 30,
+    "lower_bound": 1789,
+    "machines": 20,
+    "upper_bound": 1903
+  },
+  "ta48": {
+    "jobs": 30,
+    "lower_bound": 1912,
+    "machines": 20,
+    "upper_bound": 1952
+  },
+  "ta49": {
+    "jobs": 30,
+    "lower_bound": 1915,
+    "machines": 20,
+    "upper_bound": 1968
+  },
+  "ta50": {
+    "jobs": 30,
+    "lower_bound": 1807,
+    "machines": 20,
+    "upper_bound": 1926
+  },
+  "ta51": {
+    "jobs": 50,
+    "machines": 15,
+    "optimum": 2760
+  },
+  "ta52": {
+    "jobs": 50,
+    "machines": 15,
+    "optimum": 2756
+  },
+  "ta53": {
+    "jobs": 50,
+    "machines": 15,
+    "optimum": 2717
+  },
+  "ta54": {
+    "jobs": 50,
+    "machines": 15,
+    "optimum": 2839
+  },
+  "ta55": {
+    "jobs": 50,
+    "machines": 15,
+    "optimum": 2679
+  },
+  "ta56": {
+    "jobs": 50,
+    "machines": 15,
+    "optimum": 2781
+  },
+  "ta57": {
+    "jobs": 50,
+    "machines": 15,
+    "optimum": 2943
+  },
+  "ta58": {
+    "jobs": 50,
+    "machines": 15,
+    "optimum": 2885
+  },
+  "ta59": {
+    "jobs": 50,
+    "machines": 15,
+    "optimum": 2655
+  },
+  "ta60": {
+    "jobs": 50,
+    "machines": 15,
+    "optimum": 2723
+  },
+  "ta61": {
+    "jobs": 50,
+    "machines": 20,
+    "optimum": 2868
+  },
+  "ta62": {
+    "jobs": 50,
+    "machines": 20,
+    "optimum": 2869
+  },
+  "ta63": {
+    "jobs": 50,
+    "machines": 20,
+    "optimum": 2755
+  },
+  "ta64": {
+    "jobs": 50,
+    "machines": 20,
+    "optimum": 2702
+  },
+  "ta65": {
+    "jobs": 50,
+    "machines": 20,
+    "optimum": 2725
+  },
+  "ta66": {
+    "jobs": 50,
+    "machines": 20,
+    "optimum": 2845
+  },
+  "ta67": {
+    "jobs": 50,
+    "machines": 20,
+    "optimum": 2825
+  },
+  "ta68": {
+    "jobs": 50,
+    "machines": 20,
+    "optimum": 2784
+  },
+  "ta69": {
+    "jobs": 50,
+    "machines": 20,
+    "optimum": 3071
+  },
+  "ta70": {
+    "jobs": 50,
+    "machines": 20,
+    "optimum": 2995
+  },
+  "ta71": {
+    "jobs": 100,
+    "machines": 20
+  },
+  "ta72": {
+    "jobs": 100,
+    "machines": 20
+  },
+  "ta73": {
+    "jobs": 100,
+    "machines": 20
+  },
+  "ta74": {
+    "jobs": 100,
+    "machines": 20
+  },
+  "ta75": {
+    "jobs": 100,
+    "machines": 20
+  },
+  "ta76": {
+    "jobs": 100,
+    "machines": 20
+  },
+  "ta77": {
+    "jobs": 100,
+    "machines": 20
+  },
+  "ta78": {
+    "jobs": 100,
+    "machines": 20
+  },
+  "ta79": {
+    "jobs": 100,
+    "machines": 20
+  },
+  "ta80": {
+    "jobs": 100,
+    "machines": 20
+  },
+  "yn1": {
+    "jobs": 20,
+    "lower_bound": 826,
+    "machines": 20,
+    "upper_bound": 885
+  },
+  "yn2": {
+    "jobs": 20,
+    "lower_bound": 861,
+    "machines": 20,
+    "upper_bound": 909
+  },
+  "yn3": {
+    "jobs": 20,
+    "lower_bound": 827,
+    "machines": 20,
+    "upper_bound": 892
+  },
+  "yn4": {
+    "jobs": 20,
+    "lower_bound": 918,
+    "machines": 20,
+    "upper_bound": 968
+  }
+}

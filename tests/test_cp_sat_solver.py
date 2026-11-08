@@ -111,8 +111,8 @@ def test_optimal_makespan_can_belong_to_schedules_with_different_rewards():
     assert rewards == pytest.approx([105, 60])
 
 
-def test_bundled_demos_have_optimal_makespan_11():
-    benchmarks = load_benchmark_instances()
+def test_bundled_demos_have_optimal_makespan_11(demo_data_dir):
+    benchmarks = load_benchmark_instances(demo_data_dir)
 
     assert {item["name"] for item in benchmarks} == {"or_library_demo", "taillard_demo"}
     for benchmark in benchmarks:

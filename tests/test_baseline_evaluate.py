@@ -68,8 +68,12 @@ def test_unusable_directory_still_evaluates_the_demo(tmp_path):
     assert output.exists()
 
 
-def test_five_seed_demo_means_match_the_recorded_table(tmp_path):
-    results = evaluate(seeds=5, output=str(tmp_path / "baseline_results.csv"))
+def test_five_seed_demo_means_match_the_recorded_table(tmp_path, demo_data_dir):
+    results = evaluate(
+        data_dir=str(demo_data_dir),
+        seeds=5,
+        output=str(tmp_path / "baseline_results.csv"),
+    )
     means = (
         results.groupby(["benchmark", "rule"])[["makespan", "total_tardiness", "total_reward"]]
         .mean()

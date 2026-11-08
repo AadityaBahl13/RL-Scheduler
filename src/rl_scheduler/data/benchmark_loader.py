@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import re
 import warnings
 import zlib
@@ -280,3 +281,28 @@ def load_benchmark_instances(
     )
     return benchmarks
 
+
+def _default_best_known_path() -> Path:
+    return Path(__file__).resolve().parents[3] / "data" / "best_known.json"
+
+
+def load_best_known(path: str | Path | None = None) -> Dict[str, Dict[str, int]]:
+    """Published optimal makespans and bounds, keyed by instance name.
+
+    Each record has ``jobs`` and ``machines`` plus ``optimum`` when the optimum
+    is known, otherwise ``lower_bound``/``upper_bound`` when published. Returns
+    an empty dict if the file does not exist.
+    """
+    path = Path(path) if path is not None else _default_best_known_path()
+    if not path.exists():
+        return {}
+    with path.open(encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def best_known_makespan(name: str, table: Dict[str, Dict[str, int]] | None = None) -> int | None:
+    """Optimum if known, else the best published upper bound, else ``None``."""
+    record = (table if table is not None else load_best_known()).get(name)
+    if record is None:
+        return None
+    return record.get("optimum", record.get("upper_bound"))

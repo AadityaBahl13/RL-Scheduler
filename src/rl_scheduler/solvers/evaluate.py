@@ -1,4 +1,3 @@
-
 """Compare CP-SAT optimal makespan with multi-seed dispatch-rule baselines."""
 
 import argparse
@@ -31,20 +30,18 @@ def evaluate(
         optimal_makespan = exact["makespan"]
         solver_proved_optimal = exact["optimal"]
 
-        results.append({
-            "benchmark": name,
-            "method": "CP-SAT",
-            "status": exact["status"],
-            "seeds_evaluated": 1,
-            "mean_makespan": optimal_makespan,
-            "solver_proved_optimal": solver_proved_optimal,
-            "matched_optimum": (
-                True if solver_proved_optimal else None
-            ),
-            "mean_gap_percent": (
-                0.0 if solver_proved_optimal else None
-            ),
-        })
+        results.append(
+            {
+                "benchmark": name,
+                "method": "CP-SAT",
+                "status": exact["status"],
+                "seeds_evaluated": 1,
+                "mean_makespan": optimal_makespan,
+                "solver_proved_optimal": solver_proved_optimal,
+                "matched_optimum": (True if solver_proved_optimal else None),
+                "mean_gap_percent": (0.0 if solver_proved_optimal else None),
+            }
+        )
 
         for rule_name, rule in DISPATCH_RULES.items():
             for seed in range(seeds):
@@ -60,35 +57,33 @@ def evaluate(
                     else None
                 )
 
-                results.append({
-                    "benchmark": name,
-                    "method": rule_name.upper(),
-                    "status": "COMPLETED",
-                    "seed": seed,
-                    "makespan": makespan,
-                    "gap_percent": gap,
-                    "solver_proved_optimal": solver_proved_optimal,
-                    "matched_optimum": (
-                        makespan == optimal_makespan
-                        if solver_proved_optimal
-                        and optimal_makespan is not None
-                        else None
-                    ),
-                })
+                results.append(
+                    {
+                        "benchmark": name,
+                        "method": rule_name.upper(),
+                        "status": "COMPLETED",
+                        "seed": seed,
+                        "makespan": makespan,
+                        "gap_percent": gap,
+                        "solver_proved_optimal": solver_proved_optimal,
+                        "matched_optimum": (
+                            makespan == optimal_makespan
+                            if solver_proved_optimal and optimal_makespan is not None
+                            else None
+                        ),
+                    }
+                )
 
     raw_results = pd.DataFrame(results)
     rule_results = raw_results[raw_results["method"] != "CP-SAT"].copy()
 
-    summary = (
-        rule_results.groupby(["benchmark", "method"], as_index=False)
-        .agg(
-            status=("status", "first"),
-            seeds_evaluated=("seed", "count"),
-            mean_makespan=("makespan", "mean"),
-            solver_proved_optimal=("solver_proved_optimal", "first"),
-            matched_optimum=("matched_optimum", "mean"),
-            mean_gap_percent=("gap_percent", "mean"),
-        )
+    summary = rule_results.groupby(["benchmark", "method"], as_index=False).agg(
+        status=("status", "first"),
+        seeds_evaluated=("seed", "count"),
+        mean_makespan=("makespan", "mean"),
+        solver_proved_optimal=("solver_proved_optimal", "first"),
+        matched_optimum=("matched_optimum", "mean"),
+        mean_gap_percent=("gap_percent", "mean"),
     )
 
     cp_sat_results = raw_results[raw_results["method"] == "CP-SAT"].copy()
@@ -113,9 +108,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--data-dir", default=None)
     parser.add_argument("--seeds", type=int, default=5)
-    parser.add_argument(
-        "--output", default="results/solver_comparison.csv"
-    )
+    parser.add_argument("--output", default="results/solver_comparison.csv")
     args = parser.parse_args()
 
     evaluate(args.data_dir, args.seeds, args.output)

@@ -115,3 +115,33 @@ def test_unparseable_files_are_skipped_with_warning(tmp_path):
 def test_empty_directory_falls_back_to_demo(tmp_path):
     benchmarks = load_benchmark_instances(tmp_path)
     assert [b["source"] for b in benchmarks] == ["demo"]
+
+
+def test_demo_instance_has_the_documented_routing_and_economics():
+    instance = create_demo_instance()
+
+    assert instance.name == "demo_3x2"
+    assert instance.num_machines == 2
+    assert [job.total_processing_time for job in instance.jobs] == [5, 6, 5]
+    assert _ops(instance) == [
+        [(0, 3), (1, 2)],
+        [(1, 4), (0, 2)],
+        [(0, 2), (1, 3)],
+    ]
+    assert [
+        (job.revenue, job.deadline, job.lateness_penalty) for job in instance.jobs
+    ] == [(50, 8, 10), (65, 10, 12), (60, 9, 11)]
+
+
+def test_parser_ignores_comments_and_blank_lines():
+    text = """
+# note
+  2   2
+
+0 3 1 2
+1 4 0 2
+"""
+
+    instance = parse_job_shop_text(text, "messy")
+
+    assert _ops(instance) == [[(0, 3), (1, 2)], [(1, 4), (0, 2)]]

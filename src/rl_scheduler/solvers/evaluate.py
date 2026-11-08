@@ -8,10 +8,13 @@ For every benchmark two exact models are solved:
 Each method is then reported with its gap on both objectives:
 
 - ``mean_gap_percent``: makespan gap to the ``CP-SAT`` makespan optimum;
-- ``revenue_gap_percent``: net-revenue gap to the ``CP-SAT-WT`` optimum,
+- ``revenue_gap_percent``: net-revenue gap to the best ``CP-SAT-WT`` schedule,
   ``100 * (best - revenue) / |best|``.
 
-Gaps are left empty when the corresponding model did not prove optimality.
+The makespan gap is left empty when CP-SAT did not prove optimality. The
+revenue gap is always measured against the best schedule CP-SAT-WT found within
+the time limit; ``revenue_proved_optimal`` says whether that reference is the
+true optimum or only a time-limited incumbent (as on larger instances).
 """
 
 from __future__ import annotations
@@ -70,7 +73,7 @@ def evaluate(
         exact = solve_min_makespan(instance, time_limit_seconds=time_limit_seconds)
         exact_wt = solve_min_weighted_tardiness(instance, time_limit_seconds=time_limit_seconds)
         opt_makespan, makespan_proved = exact["makespan"], exact["optimal"]
-        opt_revenue, revenue_proved = exact_wt["net_revenue"], exact_wt["optimal"]
+        best_revenue, revenue_proved = exact_wt["net_revenue"], exact_wt["optimal"]
         context = {
             "benchmark": name,
             "num_jobs": instance.num_jobs,
@@ -123,7 +126,10 @@ def evaluate(
                 row["makespan"] == opt_makespan if makespan_proved else None
             )
             row["revenue_gap_percent"] = _gap(
-                row["net_revenue"], opt_revenue, revenue_proved, higher_is_better=True
+                row["net_revenue"],
+                best_revenue,
+                proved=best_revenue is not None,
+                higher_is_better=True,
             )
         rows.extend(benchmark_rows)
 

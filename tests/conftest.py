@@ -24,3 +24,25 @@ def assert_feasible_schedule(simulator: JobShopSimulator) -> None:
             assert entry["finish_time"] - entry["start_time"] == operation.processing_time
             assert entry["start_time"] >= previous_end
             previous_end = entry["finish_time"]
+
+
+import shutil
+from pathlib import Path
+
+import pytest
+
+BENCHMARK_DIR = Path(__file__).resolve().parents[1] / "data" / "benchmarks"
+
+
+@pytest.fixture
+def demo_data_dir(tmp_path):
+    """A data directory holding only the two 3x3 demo files (optimal makespan 11).
+
+    Tests that pin exact numbers use this so they keep passing as more benchmark
+    files are added to ``data/benchmarks``.
+    """
+    data_dir = tmp_path / "demo_benchmarks"
+    data_dir.mkdir()
+    for name in ("or_library_demo.txt", "taillard_demo.txt"):
+        shutil.copy(BENCHMARK_DIR / name, data_dir / name)
+    return data_dir

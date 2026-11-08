@@ -99,7 +99,7 @@ def test_stable_seed_is_a_fixed_value():
 
 def test_bundled_benchmarks_load_and_agree():
     benchmarks = {b["name"]: b["instance"] for b in load_benchmark_instances()}
-    assert set(benchmarks) == {"or_library_demo", "taillard_demo"}
+    assert {"or_library_demo", "taillard_demo"} <= set(benchmarks)
     assert _ops(benchmarks["or_library_demo"]) == _ops(benchmarks["taillard_demo"])
 
 

@@ -29,6 +29,7 @@ CS 4701 project repository for a reinforcement-learning job-shop scheduling syst
 | `src/rl_scheduler/agents/reinforce.py` | Shared job-scoring policy, REINFORCE training, checkpointing |
 | `src/rl_scheduler/agents/experiments.py` | Multi-seed training, held-out evaluation, and CSV comparisons |
 | `src/rl_scheduler/agents/maskable_ppo.py` | Optional Maskable PPO training and dispatch-rule comparison |
+| `src/rl_scheduler/agents/learning_suite.py` | Masked A2C, masked Double DQN, and cross-entropy policy search |
 | `src/rl_scheduler/solvers/evaluate.py` | Rules vs. both CP-SAT models: makespan and revenue gaps |
 | `data/benchmarks/` | Default evaluation suite: 3x3 demo (two formats), 4x3, 5x3, ft06, la01-la05 |
 | `data/or_library/`, `data/taillard/` | All 82 OR-Library instances and Taillard ta01-ta80, one file each |
@@ -246,6 +247,24 @@ one checkpoint per training size and seed. If `results/reinforce_results.csv` is
 present, its REINFORCE rows are included for the same test instances, alongside
 the dispatch rules. Generated test instances use the same seed range as the
 REINFORCE study.
+
+### More learning protocols
+
+The comparison suite adds three distinct methods: episodic masked actor-critic
+(A2C), masked Double DQN with replay and a target network, and cross-entropy
+policy search (CEM). Install the existing PyTorch extra and run them on the same
+held-out instances as REINFORCE and PPO:
+
+```bash
+pip install -e ".[rl]"
+python -m rl_scheduler.agents.learning_suite --out results/learning_suite
+```
+
+Use `--algorithms a2c dqn cem`, `--episodes`, and `--seeds` to set the study
+budget. The run saves one checkpoint per method, size, and seed, plus per-instance
+`learning_results.csv` and grouped `learning_comparison.csv`. It includes saved
+REINFORCE/PPO rows when their result CSVs are available. Size-specific policies
+are compared only on instances with a matching number of jobs.
 
 ### Reward modes
 

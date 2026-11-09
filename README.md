@@ -28,6 +28,7 @@ CS 4701 project repository for a reinforcement-learning job-shop scheduling syst
 | `src/rl_scheduler/solvers/cp_sat_solver.py` | CP-SAT models: `solve_min_makespan`, `solve_min_weighted_tardiness` |
 | `src/rl_scheduler/agents/reinforce.py` | Shared job-scoring policy, REINFORCE training, checkpointing |
 | `src/rl_scheduler/agents/experiments.py` | Multi-seed training, held-out evaluation, and CSV comparisons |
+| `src/rl_scheduler/agents/maskable_ppo.py` | Optional Maskable PPO training and dispatch-rule comparison |
 | `src/rl_scheduler/solvers/evaluate.py` | Rules vs. both CP-SAT models: makespan and revenue gaps |
 | `data/benchmarks/` | Default evaluation suite: 3x3 demo (two formats), 4x3, 5x3, ft06, la01-la05 |
 | `data/or_library/`, `data/taillard/` | All 82 OR-Library instances and Taillard ta01-ta80, one file each |
@@ -227,6 +228,24 @@ For the recorded generated tests, mean dense/sparse revenue was 1088.95/1113.28
 on 3x3 and 3187.52/3176.23 on 6x6, compared with FIFO's 1069.19 and 2873.71.
 These are preliminary results from three seeds: revenue improved on average,
 but makespan often worsened, and neither reward mode consistently dominated.
+
+### Optional Maskable PPO comparison
+
+Install PPO support and compare masked PPO against the dispatch rules on held-out
+generated instances and benchmarks with the same job count. PPO’s fixed action head
+prevents direct evaluation on instances with a different number of jobs; the saved
+REINFORCE results still cover the larger la01–la05 transfer suite:
+
+```bash
+pip install -e ".[ppo]"
+python -m rl_scheduler.agents.maskable_ppo --out /tmp/ppo-comparison
+```
+
+The run saves per-instance `ppo_results.csv`, grouped `ppo_comparison.csv`, and
+one checkpoint per training size and seed. If `results/reinforce_results.csv` is
+present, its REINFORCE rows are included for the same test instances, alongside
+the dispatch rules. Generated test instances use the same seed range as the
+REINFORCE study.
 
 ### Reward modes
 

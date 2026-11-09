@@ -95,10 +95,11 @@ class JobShopSimulator:
     With ``insertion=False`` it is always appended after the machine's last
     operation (semi-active schedules).
 
-    Reward: when a job's final operation is scheduled, the agent receives the job's
+    Legacy reward (default): when a job's final operation is scheduled, the agent receives the job's
     revenue minus ``tardiness * lateness_penalty``. Every other step costs
     ``step_penalty * processing_time`` so that the per-step rewards sum exactly to
-    ``total_reward``.
+    ``total_reward``. Dense and sparse modes both sum to net revenue; dense
+    uses decreases in a weighted-tardiness lower bound, sparse pays at termination.
     """
 
     def __init__(
@@ -106,7 +107,11 @@ class JobShopSimulator:
         instance: JobShopInstance,
         step_penalty: float = 0.01,
         insertion: bool = True,
+        reward_mode: str = "legacy",
     ):
+        if reward_mode not in {"legacy", "dense", "sparse"}:
+            raise ValueError("reward_mode must be legacy, dense, or sparse")
+        self.reward_mode = reward_mode
         self.instance = instance
         self.step_penalty = step_penalty
         self.insertion = insertion
@@ -128,7 +133,30 @@ class JobShopSimulator:
         self.completed_jobs: set[int] = set()
         self.total_reward = 0.0
         self.history: List[Dict[str, int | float]] = []
+        self.initial_tardiness_bound = self.weighted_tardiness_lower_bound()
         return self.observation()
+
+    @property
+    def total_weighted_tardiness(self) -> float:
+        return sum(
+            max(0, finish - self.instance.jobs[j].deadline)
+            * self.instance.jobs[j].lateness_penalty
+            for j, finish in self.job_completion_times.items()
+        )
+
+    @property
+    def net_revenue(self) -> float:
+        return sum(self.instance.jobs[j].revenue for j in self.completed_jobs) - self.total_weighted_tardiness
+
+    def weighted_tardiness_lower_bound(self) -> float:
+        """Ignore future machine contention; exact once all jobs are complete."""
+        return sum(
+            job.lateness_penalty * max(
+                0, self.job_ready_times[job.job_id]
+                + self.remaining_work(job.job_id) - job.deadline
+            )
+            for job in self.instance.jobs
+        )
 
     @property
     def current_time(self) -> int:
@@ -227,6 +255,7 @@ class JobShopSimulator:
 
         job = self.instance.jobs[action]
         operation = job.operations[self.job_progress[action]]
+        previous_bound = self.weighted_tardiness_lower_bound()
 
         start_time = self.earliest_start(action)
         finish_time = start_time + operation.processing_time
@@ -245,6 +274,14 @@ class JobShopSimulator:
             reward = job.revenue - tardiness * job.lateness_penalty
         else:
             reward = -self.step_penalty * operation.processing_time
+        if self.reward_mode == "sparse":
+            reward = self.net_revenue if self.done else 0.0
+        elif self.reward_mode == "dense":
+            reward = previous_bound - self.weighted_tardiness_lower_bound()
+            if self.done:
+                # Correct for initially unavoidable lateness so dense and sparse
+                # undiscounted returns both equal the actual net revenue.
+                reward += sum(j.revenue for j in self.instance.jobs) - self.initial_tardiness_bound
         self.total_reward += reward
 
         info = {

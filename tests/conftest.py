@@ -1,3 +1,13 @@
+"""Shared fixtures and schedule validation for the test suite."""
+
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
 from rl_scheduler.simulator.job_shop import JobShopSimulator
 
 
@@ -26,11 +36,6 @@ def assert_feasible_schedule(simulator: JobShopSimulator) -> None:
             previous_end = entry["finish_time"]
 
 
-import shutil
-from pathlib import Path
-
-import pytest
-
 BENCHMARK_DIR = Path(__file__).resolve().parents[1] / "data" / "benchmarks"
 
 
@@ -46,3 +51,20 @@ def demo_data_dir(tmp_path):
     for name in ("or_library_demo.txt", "taillard_demo.txt"):
         shutil.copy(BENCHMARK_DIR / name, data_dir / name)
     return data_dir
+
+
+@pytest.fixture
+def run_module(tmp_path):
+    """Exercise a real module CLI from outside the repository, with isolated outputs."""
+    root = Path(__file__).resolve().parents[1]
+    environment = os.environ.copy()
+    environment["PYTHONPATH"] = str(root / "src")
+
+    def run(module, *arguments):
+        return subprocess.run(
+            [sys.executable, "-m", module, *map(str, arguments)],
+            cwd=tmp_path, env=environment, capture_output=True, text=True,
+            timeout=60, check=False,
+        )
+
+    return run

@@ -5,6 +5,11 @@ __pycache__/
 *.pyo
 .DS_Store
 .coverage
+.coverage.*
 htmlcov/
 src/rl_scheduler.egg-info/
 data/generated/
+
+# Reproducible training checkpoints (metrics/configs remain tracked)
+results/**/policy.pt
+results/**/best_policy.pt

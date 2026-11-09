@@ -2,7 +2,7 @@
 
 CS 4701 project repository for a reinforcement-learning job-shop scheduling system.
 
-## Current milestone: Week 5 (benchmarks, revenue-optimal solver, instance generator)
+## Current features
 
 - Job-shop instance representation with validation
 - Benchmark parsing for OR-Library and Taillard files
@@ -13,6 +13,8 @@ CS 4701 project repository for a reinforcement-learning job-shop scheduling syst
 - Two exact CP-SAT models: minimum makespan and minimum total weighted tardiness (= maximum revenue)
 - The full OR-Library (82) and Taillard (ta01-ta80) benchmark sets with published optima / bounds
 - A Taillard-style random instance generator for training data (reproduces ta01 exactly)
+- Masked REINFORCE with dense/sparse rewards, validation checkpoints, and learning diagnostics
+- A reproducible multi-seed study with untouched test instances, CP-SAT comparisons, and CSV summaries
 
 ## Repository layout
 
@@ -24,6 +26,8 @@ CS 4701 project repository for a reinforcement-learning job-shop scheduling syst
 | `src/rl_scheduler/baselines/dispatch_rules.py` | Priority dispatching rules and a `run_episode` helper |
 | `src/rl_scheduler/data/generator.py` | Taillard (1993) random instance generator and OR-Library writer |
 | `src/rl_scheduler/solvers/cp_sat_solver.py` | CP-SAT models: `solve_min_makespan`, `solve_min_weighted_tardiness` |
+| `src/rl_scheduler/agents/reinforce.py` | Shared job-scoring policy, REINFORCE training, checkpointing |
+| `src/rl_scheduler/agents/experiments.py` | Multi-seed training, held-out evaluation, and CSV comparisons |
 | `src/rl_scheduler/solvers/evaluate.py` | Rules vs. both CP-SAT models: makespan and revenue gaps |
 | `data/benchmarks/` | Default evaluation suite: 3x3 demo (two formats), 4x3, 5x3, ft06, la01-la05 |
 | `data/or_library/`, `data/taillard/` | All 82 OR-Library instances and Taillard ta01-ta80, one file each |
@@ -151,8 +155,108 @@ uses `seed + i`, so splits with non-overlapping seed ranges never share an insta
 Files written by the CLI hold only routing and times. When they are loaded, the synthetic values are
 regenerated from the file name, so they differ from the in-memory values for the same seed.
 
-## Next milestone (Weeks 6-7)
+## REINFORCE training and evaluation
 
-- Replace the constant per-step penalty with a decision-dependent dense reward
-  (change in a lower bound on weighted tardiness)
-- Implement REINFORCE with action masking in PyTorch and train on generated instances
+Install the optional training dependency:
+
+```bash
+pip install -e ".[dev,rl]"
+```
+
+The agent uses a shared PyTorch MLP to score jobs, masks finished jobs, and trains
+with REINFORCE: undiscounted reward-to-go, a baseline from other episodes in the
+batch, entropy regularization, and gradient clipping. Features include remaining
+work, deadline slack, the next operation's processing time, earliest feasible
+start, and lateness penalty. Training returns are scaled by each instance's total
+revenue; evaluation reports raw revenue, weighted tardiness, and makespan.
+
+Run a small end-to-end check:
+
+```bash
+python -m rl_scheduler.agents.experiments --sizes 3 --seeds 0 1 \
+  --updates 2 --batch-size 2 --validation-count 2 --test-count 2 \
+  --solver-seconds 1 --out /tmp/rl-scheduler-check
+```
+
+For the full comparison, omit the small-run options:
+
+```bash
+python -m rl_scheduler.agents.experiments --out /tmp/rl-scheduler-comparison
+```
+
+Use a new output directory for each run. The runner allows other evaluation
+files in that directory but refuses to overwrite existing REINFORCE results.
+An explicit `--benchmark-dir` must contain usable benchmark files.
+
+The comparison saves only two CSVs:
+
+| File | Contents |
+| --- | --- |
+| `reinforce_results.csv` | One row per instance, method, and seed: raw metrics, solver references and statuses, selected training update, and run settings |
+| `reinforce_comparison.csv` | Means and standard deviations across runs, grouped by test suite and method |
+
+The default output directory is `results/`, alongside the existing
+`baseline_results.csv` and `solver_comparison.csv`. Those four files are the
+saved project results. Intermediate training files are temporary and cleaned up
+after policy selection; comparison runs do not leave checkpoint folders,
+duplicate CSVs, generated reports, or plots.
+
+The included full comparison used both dense and sparse rewards, policy seeds
+0, 1, and 2, and 3x3 and 6x6 generated instances. Each of the 12 runs trained for
+200 updates of 16 episodes (38,400 episodes total). All runs of a given size
+shared the same training instances for a controlled reward comparison.
+
+- Training instance seeds: 0–3199.
+- Validation: 30 instances per size, seeds 1000000–1000029.
+- Test: 20 instances per size, seeds 2000000–2000019, plus the small benchmarks,
+  ft06, and a preliminary 6x6-to-10x5 transfer check on la01–la05.
+- The best checkpoint is selected by validation revenue every 25 updates,
+  including initialization and the final update. Test data never selects it.
+- All five heuristics use the same test instances. Random uses three seeds.
+- CP-SAT uses one worker and five seconds per instance/objective. A reference
+  without an optimality proof is an incumbent, not an optimum. Revenue penalties
+  are rounded at scale 1000 for solving, then metrics use the original weights.
+
+The raw CSV retains solver statuses so gaps can be interpreted correctly.
+Negative gaps mean a policy beat the reference incumbent. Revenue percentage
+gaps use the absolute reference revenue; undefined percentages are blank.
+Summary standard deviations describe variation across run means, not confidence
+intervals. Initial-policy rows let you check whether training improved revenue.
+
+For the recorded generated tests, mean dense/sparse revenue was 1088.95/1113.28
+on 3x3 and 3187.52/3176.23 on 6x6, compared with FIFO's 1069.19 and 2873.71.
+These are preliminary results from three seeds: revenue improved on average,
+but makespan often worsened, and neither reward mode consistently dominated.
+
+### Reward modes
+
+`JobShopEnv(..., reward_mode="legacy")` preserves the previous reward by default.
+Training explicitly selects one of the following modes; neither uses the legacy
+processing-time penalty:
+
+- `sparse`: zero until the final decision, then the schedule's net revenue.
+- `dense`: `L_before - L_after`, where
+  `L = sum(penalty * max(0, ready + remaining_work - deadline))`.
+  The final decision also receives total revenue minus `L_initial`.
+
+This lower bound ignores future contention and equals weighted tardiness at
+termination. The terminal correction handles initially unavoidable lateness.
+Both undiscounted returns therefore equal net revenue. Tests independently
+check this across different dispatch orders and release times.
+
+To keep a trained policy or inspect detailed training diagnostics, run the
+standalone trainer explicitly:
+
+```bash
+python -m rl_scheduler.agents.reinforce --out /tmp/rl-scheduler-training
+```
+
+That command keeps the final and validation-selected checkpoints plus training
+and validation logs in the requested directory. Reload a checkpoint with
+`load_policy(path)` from `rl_scheduler.agents.experiments`; use
+`evaluate(policy, instances)` to compare it with the heuristics.
+
+PPO and broad larger-instance generalization remain future work. The shared
+scorer accepts different instance sizes, but the small transfer check does not
+establish generalization. Its features summarize the schedule rather than
+encode every machine gap.

@@ -27,13 +27,15 @@ class JobShopEnv(gym.Env):
         step_penalty: float = 0.01,
         insertion: bool = True,
         render_mode: Optional[str] = None,
+        reward_mode: str = "legacy",
     ):
         if render_mode is not None and render_mode not in self.metadata["render_modes"]:
             raise ValueError(f"Unsupported render_mode {render_mode!r}.")
         self.render_mode = render_mode
         self.instance = instance or create_demo_instance()
         self.simulator = JobShopSimulator(
-            self.instance, step_penalty=step_penalty, insertion=insertion
+            self.instance, step_penalty=step_penalty, insertion=insertion,
+            reward_mode=reward_mode,
         )
 
         num_jobs = self.instance.num_jobs
@@ -64,6 +66,8 @@ class JobShopEnv(gym.Env):
             "action_mask": self.simulator.action_mask(),
             "makespan": self.simulator.makespan,
             "total_tardiness": self.simulator.total_tardiness,
+            "total_weighted_tardiness": self.simulator.total_weighted_tardiness,
+            "net_revenue": self.simulator.net_revenue,
         }
 
     def reset(self, *, seed: Optional[int] = None, options: Optional[Dict] = None):

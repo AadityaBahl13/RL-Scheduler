@@ -423,10 +423,6 @@ def test_study_merges_prior_reinforce_and_ppo_rows_for_the_same_instances(tmp_pa
     assert len(results[(results.method == "random")]) == 2
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "Bug: learning_suite tags la01_la05_transfer with training size 10 instead of 6, "
-    "so A2C/DQN/CEM trained on 6x6 are never evaluated on la01-la05 "
-    "(experiments.py uses 6). Remove this marker once fixed."))
 def test_six_by_six_learners_are_evaluated_on_the_lawrence_transfer_suite(tmp_path, monkeypatch):
     data = tmp_path / "benchmarks"
     data.mkdir()

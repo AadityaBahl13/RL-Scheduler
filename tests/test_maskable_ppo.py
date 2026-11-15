@@ -166,15 +166,32 @@ def test_study_rejects_a_missing_benchmark_directory(tmp_path):
 
 
 @needs_sb3
-@pytest.mark.xfail(strict=True, reason=(
-    "Bug: load_benchmark_instances falls back to the demo instance for an empty "
-    "directory, so maskable_ppo's `not benchmarks` check never fires and the study "
-    "runs on the demo. experiments.py checks `source == 'demo'` instead."))
 def test_study_rejects_an_empty_benchmark_directory(tmp_path):
+    """The loader falls back to the demo instance; an explicit directory must not."""
     empty = tmp_path / "empty"
     empty.mkdir()
     with pytest.raises(ValueError, match="No usable"):
         _study(tmp_path, benchmark_dir=empty)
+    assert not (tmp_path / "ppo").exists()
+
+
+@needs_sb3
+def test_study_rejects_a_directory_with_only_unparseable_files(tmp_path):
+    junk = tmp_path / "junk"
+    junk.mkdir()
+    (junk / "notes.txt").write_text("not a schedule\n")
+    with pytest.warns(UserWarning, match="notes.txt"):
+        with pytest.raises(ValueError, match="No usable"):
+            _study(tmp_path, benchmark_dir=junk)
+
+
+@needs_sb3
+def test_study_rejects_a_directory_with_only_the_duplicate_demo(tmp_path):
+    only_duplicate = tmp_path / "dup"
+    only_duplicate.mkdir()
+    shutil.copy(BENCHMARK_DIR / "taillard_demo.txt", only_duplicate)
+    with pytest.raises(ValueError, match="No usable"):
+        _study(tmp_path, benchmark_dir=only_duplicate)
 
 
 @needs_sb3

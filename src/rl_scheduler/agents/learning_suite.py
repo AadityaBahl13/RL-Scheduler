@@ -286,7 +286,8 @@ def run_study(
         if ft06:
             suites["ft06"] = (6, ft06)
         if la:
-            suites["la01_la05_transfer"] = (10, la)
+            # Tagged with the training size: 6x6 policies are tested on 10x5 shops.
+            suites["la01_la05_transfer"] = (6, la)
 
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)

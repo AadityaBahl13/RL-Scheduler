@@ -81,9 +81,13 @@ def run_study(
         raise ValueError("Use positive counts, unique nonnegative seeds, and dense or sparse reward")
     if benchmark_dir is not None and not Path(benchmark_dir).expanduser().is_dir():
         raise ValueError(f"Benchmark directory does not exist: {benchmark_dir}")
-    benchmarks = [b["instance"] for b in load_benchmark_instances(benchmark_dir)
-                  if b["name"] != "taillard_demo"]
-    if benchmark_dir is not None and not benchmarks:
+    loaded = load_benchmark_instances(benchmark_dir)
+    benchmarks = [b["instance"] for b in loaded if b["name"] != "taillard_demo"]
+    # The loader substitutes the built-in demo when a directory has no usable files,
+    # so an explicit directory must contribute at least one real file.
+    if benchmark_dir is not None and (
+        not benchmarks or all(b["source"] == "demo" for b in loaded)
+    ):
         raise ValueError(f"No usable benchmark files in {benchmark_dir}")
     suites = {}
     for size in sizes:

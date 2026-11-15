@@ -259,6 +259,7 @@ def _evaluate(agent, instance) -> dict:
 def run_study(
     *, out: str | Path = "results/learning_suite", episodes: int = 1000,
     seeds: tuple[int, ...] = (0, 1, 2), sizes: tuple[int, ...] = (3, 6),
+    eval_sizes: tuple[str, ...] = ("3x3", "6x6", "10x5", "10x10"),
     test_count: int = 20, algorithms: tuple[str, ...] = ("a2c", "dqn", "cem"),
     reward_mode: str = "dense", reinforce_results: str | Path = "results/reinforce_results.csv",
     ppo_results: str | Path = "results/ppo/ppo_results.csv",
@@ -270,24 +271,39 @@ def run_study(
             or reward_mode not in {"dense", "sparse"}):
         raise ValueError("Choose a2c/dqn/cem and positive counts, seeds, sizes, and reward mode")
     torch.set_num_threads(1)
+    dimensions = []
+    for value in eval_sizes:
+        try:
+            jobs, machines = (int(part) for part in value.lower().split("x", maxsplit=1))
+        except (ValueError, TypeError):
+            raise ValueError(f"Invalid evaluation size {value!r}; use JOBSxMACHINES") from None
+        if jobs < 1 or machines < 1:
+            raise ValueError(f"Evaluation dimensions must be positive: {value}")
+        if (jobs, machines) not in dimensions:
+            dimensions.append((jobs, machines))
+    if not dimensions:
+        raise ValueError("At least one evaluation size is required")
+
     benchmarks = [b["instance"] for b in load_benchmark_instances()
                   if b["name"] != "taillard_demo"]
-    suites: dict[str, tuple[int, list]] = {}
-    for size in sizes:
-        suites[f"generated_{size}x{size}"] = (
-            size, [generate_instance(size, size, 2000000 + i) for i in range(test_count)])
-    if 3 in sizes:
+    suites: dict[str, tuple[tuple[int, int], list]] = {}
+    for jobs, machines in dimensions:
+        suites[f"generated_{jobs}x{machines}"] = (
+            (jobs, machines),
+            [generate_instance(jobs, machines, 2000000 + i) for i in range(test_count)],
+        )
+    if (3, 3) in dimensions:
         small = [b for b in benchmarks if b.num_jobs == 3 and b.num_machines == 3]
         if small:
-            suites["small_benchmarks"] = (3, small)
-    if 6 in sizes:
+            suites["small_benchmarks"] = ((3, 3), small)
+    if (6, 6) in dimensions:
         ft06 = [b for b in benchmarks if b.name == "ft06"]
-        la = [b for b in benchmarks if b.name in {f"la0{i}" for i in range(1, 6)}]
         if ft06:
-            suites["ft06"] = (6, ft06)
+            suites["ft06"] = ((6, 6), ft06)
+    if (10, 5) in dimensions:
+        la = [b for b in benchmarks if b.name in {f"la0{i}" for i in range(1, 6)}]
         if la:
-            # Tagged with the training size: 6x6 policies are tested on 10x5 shops.
-            suites["la01_la05_transfer"] = (6, la)
+            suites["la01_la05_transfer"] = ((10, 5), la)
 
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -328,9 +344,7 @@ def run_study(
                     else:
                         payload = {"state_dict": agent.model.state_dict(), "config": config}
                     torch.save(payload, checkpoint)
-                for suite, (job_count, instances) in suites.items():
-                    if job_count != size:
-                        continue
+                for suite, (_, instances) in suites.items():
                     for instance in instances:
                         result = _evaluate(agent, instance)
                         method_episodes = episodes
@@ -338,7 +352,10 @@ def run_study(
                             batch = CEM_POPULATION * CEM_INSTANCES_PER_GENERATION
                             method_episodes = max(1, episodes // batch) * batch
                         rows.append({"suite": suite, "method": algorithm, "seed": seed,
-                                     "instance": instance.name, "training_episodes": method_episodes,
+                                     "instance": instance.name, "training_size": size,
+                                     "test_jobs": instance.num_jobs,
+                                     "test_machines": instance.num_machines,
+                                     "training_episodes": method_episodes,
                                      "reward_mode": reward_mode, **result})
 
     for suite, (_, instances) in suites.items():
@@ -349,22 +366,29 @@ def run_study(
                     run_episode(env, rule, seed=seed)
                     sim = env.simulator
                     rows.append({"suite": suite, "method": name, "seed": seed,
-                                 "instance": instance.name, "training_episodes": None,
-                                 "reward_mode": None, "makespan": sim.makespan,
+                                 "instance": instance.name, "training_size": None,
+                                 "test_jobs": instance.num_jobs,
+                                 "test_machines": instance.num_machines,
+                                 "training_episodes": None, "reward_mode": None,
+                                 "makespan": sim.makespan,
                                  "weighted_tardiness": sim.total_weighted_tardiness,
                                  "net_revenue": sim.net_revenue})
 
-    included = {(suite, instance.name) for suite, (_, instances) in suites.items()
-                for instance in instances}
+    included = {(suite, instance.name): (instance.num_jobs, instance.num_machines)
+                for suite, (_, instances) in suites.items() for instance in instances}
     for path, methods in ((Path(reinforce_results), {"reinforce_dense", "reinforce_sparse"}),
                           (Path(ppo_results), {"maskable_ppo"})):
         if not path.is_file():
             continue
         prior = pd.read_csv(path)
         for row in prior[prior["method"].isin(methods)].to_dict("records"):
-            if (row["suite"], row["instance"]) in included:
+            key = (row["suite"], row["instance"])
+            if key in included:
+                test_jobs, test_machines = included[key]
                 rows.append({"suite": row["suite"], "method": row["method"],
                              "seed": row["seed"], "instance": row["instance"],
+                             "training_size": row.get("training_size"),
+                             "test_jobs": test_jobs, "test_machines": test_machines,
                              "training_episodes": row.get("training_updates", 0)
                                  * row.get("batch_size", 1),
                              "reward_mode": row["method"].removeprefix("reinforce_")
@@ -374,9 +398,10 @@ def run_study(
 
     frame = pd.DataFrame(rows)
     frame.to_csv(out / "learning_results.csv", index=False)
-    per_run = frame.groupby(["suite", "method", "seed"])[
+    per_run = frame.groupby(["suite", "method", "training_size", "seed"], dropna=False)[
         ["net_revenue", "weighted_tardiness", "makespan"]].mean()
-    summary = per_run.groupby(["suite", "method"]).agg(["mean", "std", "count"])
+    summary = per_run.groupby(["suite", "method", "training_size"], dropna=False).agg(
+        ["mean", "std", "count"])
     summary.columns = [f"{metric}_{stat}" for metric, stat in summary.columns]
     summary.reset_index().to_csv(out / "learning_comparison.csv", index=False)
     print(summary[["net_revenue_mean", "makespan_mean"]].to_string())
@@ -388,7 +413,10 @@ def main():
     parser.add_argument("--out", default="results/learning_suite")
     parser.add_argument("--episodes", type=int, default=1000)
     parser.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
-    parser.add_argument("--sizes", type=int, nargs="+", default=[3, 6])
+    parser.add_argument("--sizes", type=int, nargs="+", default=[3, 6],
+                        help="square instance sizes used for training")
+    parser.add_argument("--eval-sizes", nargs="+", default=["3x3", "6x6", "10x5", "10x10"],
+                        help="test dimensions as JOBSxMACHINES; policies are evaluated across sizes")
     parser.add_argument("--test-count", type=int, default=20)
     parser.add_argument("--algorithms", nargs="+", choices=["a2c", "dqn", "cem"],
                         default=["a2c", "dqn", "cem"])

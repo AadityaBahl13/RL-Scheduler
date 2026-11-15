@@ -261,10 +261,32 @@ python -m rl_scheduler.agents.learning_suite --out results/learning_suite
 ```
 
 Use `--algorithms a2c dqn cem`, `--episodes`, and `--seeds` to set the study
-budget. The run saves one checkpoint per method, size, and seed, plus per-instance
-`learning_results.csv` and grouped `learning_comparison.csv`. It includes saved
-REINFORCE/PPO rows when their result CSVs are available. Size-specific policies
-are compared only on instances with a matching number of jobs.
+budget. By default, policies trained on 3x3 and 6x6 generated instances are tested
+on generated 3x3, 6x6, 10x5, and 10x10 cases, plus the matching ft06 and la01-la05
+benchmarks. The summary keeps each training size separate so transfer results are
+visible. It saves per-instance `learning_results.csv`, grouped
+`learning_comparison.csv`, and one checkpoint per method, size, and seed. Saved
+REINFORCE/PPO rows are included when available.
+
+### Week 9–10 preliminary generalization results
+
+Each policy trained at 3x3 or 6x6 was evaluated on 20 generated instances at each
+generated size and on the five 10x5 la01–la05 benchmarks. The table shows mean net
+revenue across three policy seeds; `learning_comparison.csv` also contains makespan,
+weighted tardiness, and seed variation.
+
+| Test suite | Train size | A2C | Double DQN | CEM | FIFO |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Generated 10x5 | 3x3 | 2,364 | -674 | 2,287 | 1,132 |
+| Generated 10x5 | 6x6 | 2,108 | 127 | 2,078 | 1,132 |
+| Generated 10x10 | 3x3 | 7,328 | 2,480 | 7,503 | 6,560 |
+| Generated 10x10 | 6x6 | 6,919 | 4,907 | 7,511 | 6,560 |
+| la01–la05 | 3x3 | 2,298 | -945 | 2,178 | 864 |
+| la01–la05 | 6x6 | 2,031 | 151 | 2,112 | 864 |
+
+These are preliminary means from three seeds. A2C and CEM transferred to the larger
+instances with positive net revenue, while DQN varied considerably by test size.
+PPO has a fixed action head and was not evaluated on the 10-job suites.
 
 ### Reward modes
 

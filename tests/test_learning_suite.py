@@ -328,7 +328,7 @@ def test_cem_rejects_invalid_settings(kwargs):
 
 # --- Study runner -----------------------------------------------------------
 
-TINY = dict(episodes=2, seeds=(0,), sizes=(2,), test_count=2)
+TINY = dict(episodes=2, seeds=(0,), sizes=(2,), eval_sizes=("2x2",), test_count=2)
 
 
 def _study(tmp_path, **overrides):
@@ -430,7 +430,8 @@ def test_six_by_six_learners_are_evaluated_on_the_lawrence_transfer_suite(tmp_pa
         shutil.copy(BENCHMARK_DIR / f"{name}.txt", data)
     real_loader = suite_module.load_benchmark_instances
     monkeypatch.setattr(suite_module, "load_benchmark_instances", lambda: real_loader(data))
-    out = _study(tmp_path, algorithms=("cem",), sizes=(6,), test_count=1)
+    out = _study(tmp_path, algorithms=("cem",), sizes=(6,),
+                 eval_sizes=("6x6", "10x5"), test_count=1)
     results = pd.read_csv(out / "learning_results.csv")
     assert {"ft06", "la01_la05_transfer"} <= set(results.suite)
     assert "cem" in set(results.loc[results.suite == "la01_la05_transfer", "method"])

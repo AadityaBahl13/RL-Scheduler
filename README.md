@@ -316,7 +316,54 @@ and validation logs in the requested directory. Reload a checkpoint with
 `load_policy(path)` from `rl_scheduler.agents.experiments`; use
 `evaluate(policy, instances)` to compare it with the heuristics.
 
-PPO and broad larger-instance generalization remain future work. The shared
-scorer accepts different instance sizes, but the small transfer check does not
-establish generalization. Its features summarize the schedule rather than
-encode every machine gap.
+### Experiment coverage and figures
+
+The planned experiment types are now covered: generated training data, dense versus
+sparse REINFORCE, Maskable PPO, all five dispatch rules, CP-SAT for makespan and
+weighted tardiness, multiple training seeds, and small-to-large transfer on
+both generated and public benchmarks. A2C, Double DQN, and CEM provide additional
+comparisons. These are representative benchmark samples, not exhaustive runs of
+the entire downloaded collections.
+
+The transfer study trains REINFORCE on 3x3 and 6x6 shops, with both reward modes
+and seeds 0, 1, and 2. Each run uses 200 updates of 16 episodes. Checkpoints are
+selected using 30 fixed validation instances; all test sizes use that same frozen
+checkpoint without fine-tuning. Training seeds start at 0, validation at 1,000,000,
+and the fresh generated tests at 3,000,000. Each model is tested on 20 shops at
+each of 3x3, 6x6, 10x5, and 10x10, plus ft06, la01–la05, ta01–ta05 (15x15),
+and ta11–ta15 (20x15). CP-SAT gets two seconds per instance per objective.
+Published best-known values apply only to makespan; the synthetic revenue
+objective has its own solver reference and proof status.
+
+Only two additional data files are retained: `generalization_results.csv` holds
+per-instance transfer measurements, references, and run settings;
+`training_progress.csv` holds validation curves. Checkpoints and intermediate
+training files are temporary. To repeat the experiment, choose a new output
+location (existing results are protected from overwriting):
+
+```bash
+python -m rl_scheduler.agents.generalization --out /tmp/scheduler-transfer
+```
+
+Generate the four figures from the saved CSVs without rerunning training:
+
+```bash
+pip install -e ".[plots]"
+python scripts/plot_results.py
+```
+
+- `results/reward_learning.png`: learning speed and seed variation for dense and
+  sparse rewards, measured on validation instances.
+- `results/method_comparison.png`: all methods on identical same-size test sets.
+  Training budgets differ, so this is not an equal-compute comparison.
+- `results/size_generalization.png`: frozen-policy transfer versus the best
+  heuristic for each instance, normalized by total job value. This retrospective
+  heuristic reference is stronger than choosing one rule for the whole suite.
+- `results/revenue_makespan.png`: published makespan gaps alongside revenue,
+  showing that the objectives need not favor the same schedules.
+
+Error bars and shading describe variation across three seeds, not confidence
+intervals. Time-limited solver incumbents are not called optima unless proved;
+weighted-tardiness proofs use the solver's rounded penalty weights. Published
+benchmarks use synthetic economic attributes, and favorable results on these
+samples do not establish generalization to arbitrary real production shops.

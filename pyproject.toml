@@ -17,6 +17,7 @@ dependencies = [
 
 [project.optional-dependencies]
 rl = ["torch>=2.2.0"]
+plots = ["matplotlib>=3.8"]
 ppo = ["torch>=2.2.0", "stable-baselines3>=2.3.0", "sb3-contrib>=2.3.0"]
 dev = ["pytest>=8.0.0"]
 

@@ -367,3 +367,17 @@ intervals. Time-limited solver incumbents are not called optima unless proved;
 weighted-tardiness proofs use the solver's rounded penalty weights. Published
 benchmarks use synthetic economic attributes, and favorable results on these
 samples do not establish generalization to arbitrary real production shops.
+
+### Penalty-aware baselines and CEM ablations
+
+Run the focused study from the repository root with the RL extra installed:
+
+```sh
+python -m rl_scheduler.agents.learning_suite --algorithms cem cem_no_penalty cem_no_slack cem_no_processing --out results/cem_ablation
+```
+
+The learning suite includes two matched dispatch rules. Both estimate the extra tardiness caused by a common hypothetical delay (the mean next-operation duration among eligible jobs). Projected completion is earliest feasible start plus remaining work. The weighted rule multiplies the increase by the job’s lateness penalty. Both break ties by shortest next operation, then job ID.
+
+Each CEM variant retrains with identical seeds, rollouts and held-out instances. Excluded feature coefficients are fixed at zero throughout search and evaluation. The penalty variant removes the normalized penalty, the slack variant removes deadline slack, and the processing variant removes next-operation duration, remaining work and slack (which incorporates remaining work). The processing result therefore measures a group effect. Timing and machine-state features can still correlate with workload.
+
+In `cem_revenue_differences.csv`, each value is full CEM net revenue minus the named comparator on the same instance. Positive values favor full CEM. Group by test suite and training size before averaging. The makespan feature is constant across jobs at each decision and the validity feature is constant across eligible jobs, so neither can change a linear policy’s choice.

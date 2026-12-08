@@ -6,6 +6,7 @@ simulator's currently valid actions. Ties break on the lowest job id.
 
 from __future__ import annotations
 
+from functools import partial
 from typing import Callable, Dict, Optional
 
 import numpy as np
@@ -42,6 +43,27 @@ def mwkr_rule(simulator: JobShopSimulator, rng: np.random.Generator) -> int:
 def fifo_rule(simulator: JobShopSimulator, rng: np.random.Generator) -> int:
     """Earliest possible start time of the next operation (first come, first served)."""
     return _argmin(simulator, simulator.earliest_start)
+
+
+def delay_rule(simulator: JobShopSimulator, rng: np.random.Generator, *, weighted: bool) -> int:
+    """Prioritize the job whose projected tardiness rises most under a common delay."""
+    actions = simulator.available_actions()
+    delay = np.mean([simulator.next_operation(j).processing_time for j in actions])
+
+    def priority(j):
+        job = simulator.instance.jobs[j]
+        slack = job.deadline - simulator.earliest_start(j) - simulator.remaining_work(j)
+        increase = max(0, delay - slack) - max(0, -slack)
+        weight = job.lateness_penalty if weighted else 1.0
+        return (-weight * increase, simulator.next_operation(j).processing_time, j)
+
+    return min(actions, key=priority)
+
+
+DELAY_RULES = {
+    "delay": partial(delay_rule, weighted=False),
+    "weighted_delay": partial(delay_rule, weighted=True),
+}
 
 
 DISPATCH_RULES: Dict[str, DispatchRule] = {

@@ -354,7 +354,7 @@ def test_study_writes_results_for_every_algorithm_and_rule(tmp_path):
     out = _study(tmp_path, seeds=(0, 1))
     results = pd.read_csv(out / "learning_results.csv")
     learned = {"a2c", "dqn", "cem"}
-    assert set(results.method) == learned | {"random", "spt", "edd", "mwkr", "fifo"}
+    assert set(results.method) == learned | {"random", "spt", "edd", "mwkr", "fifo", "delay", "weighted_delay"}
     assert set(results.instance) == {"gen_2x2_2000000", "gen_2x2_2000001"}
     assert set(results.suite) == {"generated_2x2"}
     # Each learner: 2 seeds x 2 instances. Random: 2 seeds; other rules: one run.
@@ -435,3 +435,16 @@ def test_six_by_six_learners_are_evaluated_on_the_lawrence_transfer_suite(tmp_pa
     results = pd.read_csv(out / "learning_results.csv")
     assert {"ft06", "la01_la05_transfer"} <= set(results.suite)
     assert "cem" in set(results.loc[results.suite == "la01_la05_transfer", "method"])
+
+
+def test_cem_ablations_have_zero_excluded_weights_and_paired_results(tmp_path):
+    methods = tuple(suite_module.CEM_EXCLUDED)
+    out = _study(tmp_path, algorithms=methods)
+    raw = pd.read_csv(out / "learning_results.csv")
+    differences = pd.read_csv(out / "cem_revenue_differences.csv").set_index("instance")
+    for method, excluded in suite_module.CEM_EXCLUDED.items():
+        checkpoint = torch.load(out / f"{method}_2x2_seed0.pt", weights_only=True)
+        assert all(checkpoint["weights"][i] == 0 for i in excluded)
+    revenues = raw.pivot(index="instance", columns="method", values="net_revenue")
+    for method in (*methods[1:], "weighted_delay"):
+        np.testing.assert_allclose(differences[method], revenues.cem - revenues[method])

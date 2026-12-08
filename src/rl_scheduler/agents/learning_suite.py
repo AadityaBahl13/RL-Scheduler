@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import random
 from collections import deque
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -18,13 +19,21 @@ from torch import nn
 from torch.distributions import Categorical
 
 from rl_scheduler.agents.reinforce import features
-from rl_scheduler.baselines.dispatch_rules import DISPATCH_RULES, run_episode
+from rl_scheduler.baselines.dispatch_rules import DELAY_RULES, DISPATCH_RULES, run_episode
 from rl_scheduler.data.benchmark_loader import load_benchmark_instances
 from rl_scheduler.data.generator import generate_instance
 from rl_scheduler.envs.job_shop_env import JobShopEnv
 
 
 FEATURES = 10
+# Indices follow reinforce.features. Slack includes remaining work, so the
+# processing ablation removes slack as well as the two direct duration inputs.
+CEM_EXCLUDED = {
+    "cem": (),
+    "cem_no_penalty": (7,),
+    "cem_no_slack": (3,),
+    "cem_no_processing": (1, 3, 4),
+}
 CEM_POPULATION = 24
 CEM_ELITE_COUNT = 5
 CEM_INSTANCES_PER_GENERATION = 4
@@ -224,6 +233,7 @@ def train_cem(
     *, size: int, episodes: int, seed: int, data_seed: int,
     population: int = CEM_POPULATION, elite_count: int = CEM_ELITE_COUNT,
     instances_per_generation: int = CEM_INSTANCES_PER_GENERATION,
+    excluded: tuple[int, ...] = (),
     reward_mode: str = "dense",
 ) -> LinearAgent:
     """Learn a linear dispatch policy with the cross-entropy method (CEM)."""
@@ -237,6 +247,7 @@ def train_cem(
             data_seed + generation * instances_per_generation + i)
             for i in range(instances_per_generation)]
         candidates = rng.normal(mean, std, size=(population, FEATURES)).astype(np.float32)
+        candidates[:, excluded] = 0.0
         scores = np.asarray([np.mean([_linear_return(instance, weights, reward_mode)
                                       for instance in training_instances])
                              for weights in candidates])
@@ -265,7 +276,7 @@ def run_study(
     ppo_results: str | Path = "results/ppo/ppo_results.csv",
 ) -> None:
     """Train learning protocols and compare on shared held-out instances."""
-    known = {"a2c", "dqn", "cem"}
+    known = {"a2c", "dqn", *CEM_EXCLUDED}
     if (not algorithms or set(algorithms) - known or not seeds or min(seeds) < 0
             or not sizes or min(sizes) < 1 or min(episodes, test_count) < 1
             or reward_mode not in {"dense", "sparse"}):
@@ -308,7 +319,9 @@ def run_study(
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     rows = []
-    trainers = {"a2c": train_a2c, "dqn": train_dqn, "cem": train_cem}
+    trainers = {"a2c": train_a2c, "dqn": train_dqn}
+    trainers.update({name: partial(train_cem, excluded=indices)
+                     for name, indices in CEM_EXCLUDED.items()})
     for size in sizes:
         for algorithm in algorithms:
             for seed in seeds:
@@ -326,7 +339,7 @@ def run_study(
                                       and reward_mode == "dense" and algorithm in {"a2c", "dqn"})
                     if saved_config == config or legacy_default:
                         print(f"Loading existing checkpoint {checkpoint}", flush=True)
-                        if algorithm == "cem":
+                        if algorithm in CEM_EXCLUDED:
                             agent = LinearAgent(np.asarray(saved["weights"], dtype=np.float32))
                         elif algorithm == "a2c":
                             model = ActorCritic()
@@ -339,7 +352,7 @@ def run_study(
                 if agent is None:
                     agent = trainers[algorithm](size=size, episodes=episodes, seed=seed,
                                                 data_seed=data_seed, reward_mode=reward_mode)
-                    if algorithm == "cem":
+                    if algorithm in CEM_EXCLUDED:
                         payload = {"weights": agent.weights.tolist(), "config": config}
                     else:
                         payload = {"state_dict": agent.model.state_dict(), "config": config}
@@ -348,7 +361,7 @@ def run_study(
                     for instance in instances:
                         result = _evaluate(agent, instance)
                         method_episodes = episodes
-                        if algorithm == "cem":
+                        if algorithm in CEM_EXCLUDED:
                             batch = CEM_POPULATION * CEM_INSTANCES_PER_GENERATION
                             method_episodes = max(1, episodes // batch) * batch
                         rows.append({"suite": suite, "method": algorithm, "seed": seed,
@@ -360,7 +373,7 @@ def run_study(
 
     for suite, (_, instances) in suites.items():
         for instance in instances:
-            for name, rule in DISPATCH_RULES.items():
+            for name, rule in (DISPATCH_RULES | DELAY_RULES).items():
                 for seed in (seeds if name == "random" else (0,)):
                     env = JobShopEnv(instance, reward_mode="dense")
                     run_episode(env, rule, seed=seed)
@@ -398,6 +411,16 @@ def run_study(
 
     frame = pd.DataFrame(rows)
     frame.to_csv(out / "learning_results.csv", index=False)
+    if "cem" in algorithms and len(set(algorithms) & CEM_EXCLUDED.keys()) > 1:
+        # Each difference compares the same instance, training size and policy seed.
+        keys = ["suite", "instance", "training_size", "seed"]
+        paired = frame[frame.method.isin(CEM_EXCLUDED)].pivot(
+            index=keys, columns="method", values="net_revenue")
+        deltas = paired.drop(columns="cem").rsub(paired["cem"], axis="index")
+        weighted = frame[frame.method == "weighted_delay"].set_index(["suite", "instance"])
+        baseline = weighted.net_revenue.reindex(paired.index.droplevel(["training_size", "seed"]))
+        deltas["weighted_delay"] = paired["cem"] - baseline.to_numpy()
+        deltas.to_csv(out / "cem_revenue_differences.csv")
     per_run = frame.groupby(["suite", "method", "training_size", "seed"], dropna=False)[
         ["net_revenue", "weighted_tardiness", "makespan"]].mean()
     summary = per_run.groupby(["suite", "method", "training_size"], dropna=False).agg(
@@ -418,7 +441,7 @@ def main():
     parser.add_argument("--eval-sizes", nargs="+", default=["3x3", "6x6", "10x5", "10x10"],
                         help="test dimensions as JOBSxMACHINES; policies are evaluated across sizes")
     parser.add_argument("--test-count", type=int, default=20)
-    parser.add_argument("--algorithms", nargs="+", choices=["a2c", "dqn", "cem"],
+    parser.add_argument("--algorithms", nargs="+", choices=["a2c", "dqn", *CEM_EXCLUDED],
                         default=["a2c", "dqn", "cem"])
     parser.add_argument("--reward-mode", choices=["dense", "sparse"], default="dense")
     parser.add_argument("--reinforce-results", default="results/reinforce_results.csv")

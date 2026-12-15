@@ -2,6 +2,8 @@
 
 CS 4701 project repository for a reinforcement-learning job-shop scheduling system.
 
+Team members, their contributions and our disclosure of AI tool use are in [AUTHORS.md](AUTHORS.md).
+
 ## Current features
 
 - Job-shop instance representation with validation
@@ -9,12 +11,15 @@ CS 4701 project repository for a reinforcement-learning job-shop scheduling syst
 - Synthetic, reproducible revenue / deadline / lateness-penalty values
 - A dispatching simulator that runs machines in parallel and left-shifts operations into idle gaps
 - A Gymnasium environment with action masking
-- Classic dispatching-rule baselines (Random, SPT, EDD, MWKR, FIFO)
+- Classic dispatching-rule baselines (Random, SPT, EDD, MWKR, FIFO), plus two penalty-aware delay rules
 - Two exact CP-SAT models: minimum makespan and minimum total weighted tardiness (= maximum revenue)
 - The full OR-Library (82) and Taillard (ta01-ta80) benchmark sets with published optima / bounds
 - A Taillard-style random instance generator for training data (reproduces ta01 exactly)
 - Masked REINFORCE with dense/sparse rewards, validation checkpoints, and learning diagnostics
 - A reproducible multi-seed study with untouched test instances, CP-SAT comparisons, and CSV summaries
+- Maskable PPO (sb3-contrib), masked A2C, masked Double DQN and cross-entropy-method (CEM) comparisons
+- A cross-size generalization study (3x3/6x6 training, up to 20x15 testing) and CEM feature ablations
+- Plotting script that regenerates the report figures from the saved CSVs
 
 ## Repository layout
 
@@ -23,19 +28,25 @@ CS 4701 project repository for a reinforcement-learning job-shop scheduling syst
 | `src/rl_scheduler/simulator/job_shop.py` | `Operation`, `Job`, `JobShopInstance` dataclasses and the `JobShopSimulator` |
 | `src/rl_scheduler/data/benchmark_loader.py` | Benchmark parser, synthetic value generator, demo instance, directory loader |
 | `src/rl_scheduler/envs/job_shop_env.py` | `JobShopEnv` Gymnasium wrapper |
-| `src/rl_scheduler/baselines/dispatch_rules.py` | Priority dispatching rules and a `run_episode` helper |
+| `src/rl_scheduler/envs/check_env.py` | Runs Gymnasium's `check_env` on the default environment |
+| `src/rl_scheduler/baselines/dispatch_rules.py` | Priority dispatching rules (`DISPATCH_RULES`, `DELAY_RULES`) and a `run_episode` helper |
+| `src/rl_scheduler/baselines/evaluate.py` | Runs every dispatching rule on the benchmarks and writes `results/baseline_results.csv` |
 | `src/rl_scheduler/data/generator.py` | Taillard (1993) random instance generator and OR-Library writer |
 | `src/rl_scheduler/solvers/cp_sat_solver.py` | CP-SAT models: `solve_min_makespan`, `solve_min_weighted_tardiness` |
 | `src/rl_scheduler/agents/reinforce.py` | Shared job-scoring policy, REINFORCE training, checkpointing |
 | `src/rl_scheduler/agents/experiments.py` | Multi-seed training, held-out evaluation, and CSV comparisons |
 | `src/rl_scheduler/agents/maskable_ppo.py` | Optional Maskable PPO training and dispatch-rule comparison |
-| `src/rl_scheduler/agents/learning_suite.py` | Masked A2C, masked Double DQN, and cross-entropy policy search |
+| `src/rl_scheduler/agents/learning_suite.py` | Masked A2C, masked Double DQN, cross-entropy policy search, and CEM feature ablations |
+| `src/rl_scheduler/agents/generalization.py` | Cross-size transfer study for frozen REINFORCE policies |
 | `src/rl_scheduler/solvers/evaluate.py` | Rules vs. both CP-SAT models: makespan and revenue gaps |
 | `data/benchmarks/` | Default evaluation suite: 3x3 demo (two formats), 4x3, 5x3, ft06, la01-la05 |
 | `data/or_library/`, `data/taillard/` | All 82 OR-Library instances and Taillard ta01-ta80, one file each |
 | `data/best_known.json` | Published optimal makespans, or lower/upper bounds when the optimum is open |
 | `scripts/fetch_benchmarks.py` | Re-downloads the benchmark sets and `best_known.json` |
+| `scripts/plot_results.py` | Regenerates the four figures in `results/` from the saved CSVs |
+| `results/` | Saved experiment results, figures and small checkpoints (see [Saved results](#saved-results)) |
 | `tests/` | Pytest suite (`conftest.py` holds a schedule-feasibility checker) |
+| `AUTHORS.md` | Team contributions and AI-use disclosure |
 
 ## Quick start
 
@@ -59,6 +70,15 @@ CS 4701 project repository for a reinforcement-learning job-shop scheduling syst
    ```
 
    If you installed with `requirements.txt` instead of `pip install -e .`, set `PYTHONPATH=src` first.
+   `requirements.txt` holds only the core dependencies; the training extras (`[rl]`, `[ppo]`, `[plots]`)
+   are listed in `pyproject.toml` and in the sections below.
+
+   To save the rule results over several seeds, and to check the environment against Gymnasium's API:
+
+   ```bash
+   python -m rl_scheduler.baselines.evaluate --seeds 5   # writes results/baseline_results.csv
+   python -m rl_scheduler.envs.check_env
+   ```
 
 5. Compare the rules with both CP-SAT models (about 2 minutes on the default suite):
 
@@ -198,8 +218,8 @@ The comparison saves only two CSVs:
 | `reinforce_comparison.csv` | Means and standard deviations across runs, grouped by test suite and method |
 
 The default output directory is `results/`, alongside the existing
-`baseline_results.csv` and `solver_comparison.csv`. Those four files are the
-saved project results. Intermediate training files are temporary and cleaned up
+`baseline_results.csv` and `solver_comparison.csv` (all saved results are listed in
+[Saved results](#saved-results)). Intermediate training files are temporary and cleaned up
 after policy selection; comparison runs do not leave checkpoint folders,
 duplicate CSVs, generated reports, or plots.
 
@@ -373,11 +393,33 @@ samples do not establish generalization to arbitrary real production shops.
 Run the focused study from the repository root with the RL extra installed:
 
 ```sh
-python -m rl_scheduler.agents.learning_suite --algorithms cem cem_no_penalty cem_no_slack cem_no_processing --out results/cem_ablation
+python -m rl_scheduler.agents.learning_suite --algorithms cem cem_no_penalty cem_no_slack cem_no_processing \
+  --sizes 3 --eval-sizes 3x3 --out results/cem_ablation_3x3
 ```
 
-The learning suite includes two matched dispatch rules. Both estimate the extra tardiness caused by a common hypothetical delay (the mean next-operation duration among eligible jobs). Projected completion is earliest feasible start plus remaining work. The weighted rule multiplies the increase by the job’s lateness penalty. Both break ties by shortest next operation, then job ID.
+These are the settings behind the saved `results/cem_ablation_3x3/`: 3x3 training,
+tested on generated 3x3 instances and the small benchmarks. Omit `--sizes` and
+`--eval-sizes` to run the ablation on every default training and test size, and
+use a new `--out` directory so the saved results are not replaced.
+
+The learning suite includes two matched dispatch rules, `delay` and `weighted_delay` (`DELAY_RULES` in
+`dispatch_rules.py`; they are not part of `DISPATCH_RULES`, so the other studies do not run them). Both estimate the extra tardiness caused by a common hypothetical delay (the mean next-operation duration among eligible jobs). Projected completion is earliest feasible start plus remaining work. The weighted rule multiplies the increase by the job’s lateness penalty. Both break ties by shortest next operation, then job ID.
 
 Each CEM variant retrains with identical seeds, rollouts and held-out instances. Excluded feature coefficients are fixed at zero throughout search and evaluation. The penalty variant removes the normalized penalty, the slack variant removes deadline slack, and the processing variant removes next-operation duration, remaining work and slack (which incorporates remaining work). The processing result therefore measures a group effect. Timing and machine-state features can still correlate with workload.
 
 In `cem_revenue_differences.csv`, each value is full CEM net revenue minus the named comparator on the same instance. Positive values favor full CEM. Group by test suite and training size before averaging. The makespan feature is constant across jobs at each decision and the validity feature is constant across eligible jobs, so neither can change a linear policy’s choice.
+
+## Saved results
+
+Everything in `results/` was produced by the commands above and can be regenerated with them.
+
+| Path | Produced by | Contents |
+| --- | --- | --- |
+| `baseline_results.csv` | `rl_scheduler.baselines.evaluate` | Dispatching rules on the bundled benchmarks, per seed |
+| `solver_comparison.csv` | `rl_scheduler.solvers.evaluate` | Rules vs. both CP-SAT models: makespan and revenue gaps |
+| `reinforce_results.csv`, `reinforce_comparison.csv` | `rl_scheduler.agents.experiments` | REINFORCE (dense and sparse) vs. rules and CP-SAT |
+| `ppo/` | `rl_scheduler.agents.maskable_ppo` | Maskable PPO results and one checkpoint per size and seed |
+| `learning_suite/` | `rl_scheduler.agents.learning_suite` | A2C, Double DQN and CEM results and checkpoints |
+| `cem_ablation_3x3/` | `rl_scheduler.agents.learning_suite` (ablation) | CEM feature ablations, delay rules and paired revenue differences |
+| `generalization_results.csv`, `training_progress.csv` | `rl_scheduler.agents.generalization` | Cross-size transfer results and validation curves |
+| `*.png` | `scripts/plot_results.py` | The four report figures |
